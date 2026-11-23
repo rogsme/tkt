@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { attentionOf } from "../attention.ts";
-import { boardColumns, boardLines, columnOf, diffText, footer, grid, order, phaseLabel, pushWaitText, queueOf, queueState, statusText, title } from "../board.ts";
+import { autoFlag, boardColumns, boardLines, columnOf, diffText, footer, grid, order, phaseLabel, pushWaitText, queueOf, queueState, statusText, title } from "../board.ts";
 import { row } from "./fixtures.ts";
 
 const now = Date.parse("2026-01-01T02:00:00Z");
@@ -31,26 +31,43 @@ test("the board puts what needs you first, with what to do about it", () => {
 	assert.match(statusText(s), /Needs the user:\n- ACM-12: the plan is ready/);
 });
 
-test("the board shows auto, paused, queued and waiting tickets", () => {
-	const auto = { wanted: true, approve_plan: true, running: true, rounds: 0, stop: "", waiting: "", paused: "", why: "" };
+test("the board names each loop's mode, queued, paused or stalled", () => {
+	const auto = { wanted: true, approve_plan: false, running: true, rounds: 0, stop: "", waiting: "", paused: "", why: "" };
+	const plan = { ...auto, approve_plan: true };
 	const rows = [
 		row({ ticket: "ACM-1", phase: "building", auto }),
-		row({ ticket: "ACM-2", phase: "queued", agent: null, auto: { ...auto, waiting: "slot" } }),
+		row({ ticket: "ACM-2", phase: "queued", agent: null, auto: { ...plan, waiting: "slot" } }),
 		row({ ticket: "ACM-3", phase: "needs_you", auto: { ...auto, paused: "needs_you" } }),
 		row({ ticket: "ACM-4", phase: "building", agent: { pane_id: "p", name: "a", harness: "claude", status: "idle", background: 2 } }),
+		row({ ticket: "ACM-5", phase: "building", auto: plan }),
+		row({ ticket: "ACM-6", phase: "building", auto: { ...plan, running: false } }),
 	];
 	const [, ...lines] = boardLines({ rows, jobs: new Map(), items: [], now, tick: 0, repo: "app" }, 200);
 	assert.match(lines[0].text, / auto$/);
-	assert.match(lines[1].text, / queued$/);
+	assert.match(lines[1].text, / auto-plan queued$/);
 	assert.equal(lines[1].tone, "muted");
-	assert.match(lines[2].text, / paused$/);
+	assert.match(lines[2].text, / auto paused$/);
 	assert.match(lines[3].text, /^ACM-4 +2h +building +2h +waiting/);
+	assert.match(lines[4].text, / auto-plan$/);
+	assert.match(lines[5].text, / auto-plan stalled$/);
 });
 
-test("the board marks a yolo loop", () => {
+test("the board marks a yolo loop, paused or not", () => {
 	const auto = { wanted: true, approve_plan: true, yolo: true, running: true, rounds: 0, stop: "", waiting: "", paused: "", why: "" };
-	const [, line] = boardLines({ rows: [row({ phase: "building", auto })], jobs: new Map(), items: [], now, tick: 0, repo: "app" }, 200);
-	assert.match(line.text, / yolo$/);
+	const rows = [row({ ticket: "ACM-1", phase: "building", auto }), row({ ticket: "ACM-2", phase: "ready_for_human", auto: { ...auto, paused: "needs_you" } })];
+	const [, ...lines] = boardLines({ rows, jobs: new Map(), items: [], now, tick: 0, repo: "app" }, 200);
+	assert.match(lines[0].text, / yolo$/);
+	assert.match(lines[1].text, / yolo paused$/);
+});
+
+test("autoFlag says nothing without a loop, and a stalled loop resumes in its mode", () => {
+	const auto = { wanted: false, approve_plan: true, yolo: true, running: false, rounds: 0, stop: "merged", waiting: "", paused: "", why: "" };
+	assert.equal(autoFlag(row({ auto: null })), "");
+	assert.equal(autoFlag(row({ auto })), "");
+	assert.equal(autoFlag(row({ auto: { ...auto, running: true, waiting: "slot" } })), "yolo queued");
+	const stalled = row({ phase: "building", auto: { ...auto, yolo: false, wanted: true, stop: "" } });
+	const item = boardLines({ rows: [stalled], jobs: new Map(), items: [attentionOf(stalled, false)!], now, tick: 0, repo: "app" }, 200).at(-1);
+	assert.equal(item?.text, "! ACM-12 auto stalled   /auto ACM-12 auto-plan");
 });
 
 test("the age counts from tkt start, the time from the phase's start", () => {

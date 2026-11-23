@@ -199,8 +199,8 @@ ACM-107   3h   ready to verify   1h   idle     #44    +88 -20     Add a dark the
 ACM-109   3h   ready to merge    15m  idle     #46    +64 -18     Cache the pricing table
 ACM-110   3h   merged            20m  idle     #38    +12 -410    Drop the legacy login page
 ACM-104   3h   working           4m   waiting  #41    +293 -41    auto  Paginate the audit log
-ACM-116   3m   queued            3m   -        -      -           queued  Log slow queries
-ACM-117   6m   planning          6m   working  -      -           Add SSO for admins
+ACM-116   3m   queued            3m   -        -      -           yolo queued  Log slow queries
+ACM-117   6m   planning          6m   working  -      -           auto-plan  Add SSO for admins
 
 ! ACM-101 plan ready   /show ACM-101, /approve ACM-101
 ! ACM-106 the review has findings to address   /next ACM-106
@@ -209,6 +209,8 @@ ACM-117   6m   planning          6m   working  -      -           Add SSO for ad
 ! ACM-110 merged   /done ACM-110
 /board  /inbox  /board hide
 ```
+
+NOTES names the mode a `tkt auto` loop drives each ticket in: `auto`, `auto-plan` or `yolo`, with `queued`, `paused` or `stalled` after it while the loop waits for a slot, waits for you, or is gone. A ticket with none you drive yourself. The web page's ticket list and each ticket's header say the same.
 
 On the web page, the same items are cards with their answers as buttons. Pick a ticket, and the middle column shows it with six tabs: its last message, such as the plan, the pull request with its checks and reviews, the human verification steps, the diff, the agent's live screen, and its history.
 

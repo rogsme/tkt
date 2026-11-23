@@ -452,9 +452,9 @@ var verifiedText = map[string]string{
 	contract.VerificationIncomplete: "verify incomplete",
 }
 
-// autoCell says what tkt auto does with a ticket: drives it, waits for you
-// or for a slot, nothing because its loop is gone, or nothing because the
-// ticket is on hold.
+// autoCell says what tkt auto does with a ticket: drives it, in auto (on),
+// auto-plan or yolo, waits for you or for a slot, nothing because its loop
+// is gone, or nothing because the ticket is on hold.
 func autoCell(a *RowAuto, hold bool) string {
 	switch {
 	case hold:
@@ -467,6 +467,8 @@ func autoCell(a *RowAuto, hold bool) string {
 		return "paused"
 	case a.Running && a.Yolo:
 		return "yolo"
+	case a.Running && a.ApprovePlan:
+		return "auto-plan"
 	case a.Running:
 		return "on"
 	case a.Wanted:

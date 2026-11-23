@@ -634,3 +634,16 @@ func TestAutoSyncStepErr(t *testing.T) {
 		t.Errorf("a dirty worktree pauses for you: %#v", se)
 	}
 }
+
+func TestAutoTabLabelNamesTheMode(t *testing.T) {
+	for _, c := range []struct{ label, mode, want string }{
+		{"ACM-12 (claude)", autoOn, "ACM-12 (claude, auto)"},
+		{"ACM-12 (claude)", autoPlan, "ACM-12 (claude, auto-plan)"},
+		{"ACM-12 (claude)", autoYolo, "ACM-12 (claude, yolo)"},
+		{"ACM-12", autoPlan, "ACM-12 (auto-plan)"},
+	} {
+		if got := autoTabLabel(c.label, c.mode); got != c.want {
+			t.Errorf("autoTabLabel(%q, %q) = %q, want %q", c.label, c.mode, got, c.want)
+		}
+	}
+}

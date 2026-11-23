@@ -3,7 +3,7 @@
 // answers /inbox offers for it. Items are worked out again on every read, so
 // an item goes away as soon as its ticket moves on.
 
-import { type Row, type Unblocked, verifiedAt } from "./model.ts";
+import { resumeAuto, type Row, type Unblocked, verifiedAt } from "./model.ts";
 import { stepsText } from "./report.ts";
 
 export type AttentionKind = "plan" | "question" | "blocked" | "check" | "ready" | "merge" | "merged" | "next" | "paused" | "stalled" | "failed" | "unblocked" | "chore";
@@ -175,7 +175,7 @@ export function attentionOf(row: Row, inFlight: boolean, watching = false): Atte
 		return undefined;
 	}
 	// A running tkt watch starts such a loop again by itself.
-	if (a?.wanted && !row.hold && !watching) return item("stalled", "auto stalled", `${id} is marked for auto, but no tkt auto loop drives it. /auto ${id} on resumes it.`);
+	if (a?.wanted && !row.hold && !watching) return item("stalled", "auto stalled", `${id} is marked for auto, but no tkt auto loop drives it. ${resumeAuto(row, id)} resumes it.`);
 	if (row.watch?.paused) return watchPaused(row, item);
 	if (row.chore) {
 		// No skill reviews, fixes or merges a pull request without a ticket,

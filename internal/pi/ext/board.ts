@@ -3,7 +3,7 @@
 // it and draws the frame.
 
 import type { Attention, AttentionKind } from "./attention.ts";
-import { type Incident, incidentText, since, type Row } from "./model.ts";
+import { autoMode, type Incident, incidentText, resumeAuto, since, type Row } from "./model.ts";
 
 export type Tone = "text" | "accent" | "warning" | "muted" | "success" | "error";
 
@@ -52,7 +52,7 @@ export interface BoardState {
 }
 
 /** The command that acts on an item, shown beside it on the board. */
-const hints: Record<AttentionKind, (id: string) => string> = {
+const hints: Record<AttentionKind, (id: string, r?: Row) => string> = {
 	plan: (id) => `/show ${id}, /approve ${id}`,
 	question: (id) => `/peek ${id}`,
 	blocked: (id) => `/show ${id}`,
@@ -62,7 +62,7 @@ const hints: Record<AttentionKind, (id: string) => string> = {
 	merged: (id) => `/done ${id}`,
 	next: (id) => `/next ${id}`,
 	paused: (id) => `/show ${id}`,
-	stalled: (id) => `/auto ${id} on`,
+	stalled: (id, r) => resumeAuto(r, id),
 	failed: () => "/inbox",
 	unblocked: (id) => `/start ${id}`,
 	chore: (id) => `/show ${id}`,
@@ -212,7 +212,7 @@ export function boardLines(s: BoardState, width: number): Line[] {
 	if (s.items.length > 0) {
 		lines.push({ text: "", tone: "text" });
 		for (const a of s.items) {
-			lines.push({ text: fit(`! ${a.ticket} ${a.title}   ${hints[a.kind](a.ticket)}`, width), tone: "warning" });
+			lines.push({ text: fit(`! ${a.ticket} ${a.title}   ${hints[a.kind](a.ticket, s.rows.find((r) => r.ticket === a.ticket))}`, width), tone: "warning" });
 		}
 	}
 	return lines;
@@ -224,6 +224,18 @@ export function phaseLabel(phase: string, chore = ""): string {
 	if (phase === "ready_for_human") return chore ? "ready to merge" : "ready to verify";
 	if (phase === "ready_to_merge") return "ready to merge";
 	return phase.replaceAll("_", " ");
+}
+
+/** autoFlag says what tkt auto does with a ticket, for the board and the
+ * web page: its mode, such as auto-plan, then queued, paused or stalled
+ * while its loop waits for a slot, waits for you, or is gone; "" when no
+ * loop drives it. */
+export function autoFlag(r: Row): string {
+	const a = r.auto;
+	if (!a) return "";
+	const mode = autoMode(a);
+	if (a.running) return a.waiting === "slot" ? `${mode} queued` : a.paused ? `${mode} paused` : mode;
+	return a.wanted ? `${mode} stalled` : "";
 }
 
 /** diffText sizes what a branch changes, such as +293 -8, or "-" before it
@@ -242,9 +254,9 @@ function rowText(r: Row, s: BoardState, w: number[]): string {
 	const flags: string[] = [];
 	if (r.chore) flags.push("chore");
 	if (r.phase === "blocked" && r.blocked_reason) flags.push(`blocked: ${r.blocked_reason}`);
+	const af = autoFlag(r);
 	if (r.hold) flags.push("hold");
-	else if (r.auto?.running) flags.push(r.auto.waiting === "slot" ? "queued" : r.auto.paused ? "paused" : r.auto.yolo ? "yolo" : "auto");
-	else if (r.auto?.wanted) flags.push("auto stalled");
+	else if (af) flags.push(af);
 	const ws = watchStage(r);
 	if (ws) flags.push(`watch: ${ws}`);
 	if (r.merge?.place) flags.push(`merge queue ${r.merge.place}`);
