@@ -5,7 +5,7 @@
 // slash commands.
 
 import type { Attention } from "../attention.ts";
-import { diffText } from "../board.ts";
+import { autoFlag, diffText } from "../board.ts";
 import type { Board } from "../mirror.ts";
 import { accepted, ago, findings, type Row, since, type Verification } from "../model.ts";
 import { eventText, type HistoryResult, latestReview, local, type Mark, stepsText } from "../report.ts";
@@ -80,7 +80,7 @@ function Head({ r, g, now, job, items }: { r: Row; g: Go; now: number; job?: str
 			${diffText(r) !== "-" && html`<span title="what the branch changes">${diffText(r)}</span>`}
 			${r.chore && html`<span class="tag">chore ${r.chore}</span>`}
 			${r.hold && html`<span class="tag">hold</span>`}
-			${r.auto?.running && html`<span class=${r.auto.yolo ? "tag yolo" : "tag"}>${r.auto.yolo ? "yolo" : "auto"}${r.auto.paused ? ", paused" : ""}</span>`}
+			${autoFlag(r) && html`<span class=${r.auto?.yolo ? "tag yolo" : "tag"} title="how tkt auto drives it">${autoFlag(r)}</span>`}
 			${job && html`<span class="tag job">${job}...</span>`}
 		</div>
 		${r.next?.text && html`<p class="next">Next: ${r.next.text}</p>`}

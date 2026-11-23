@@ -1,0 +1,22 @@
+# tkt ls and the ticket's tab name the mode a tkt auto loop drives the
+# ticket in, so an auto-plan ticket does not pass for one in auto.
+mkprompt $WORK/p.txt ACM-12
+stdin $WORK/p.txt
+exec tkt start ACM-12 --prompt -
+jqedit $FAKE_DIR/herdr.json '.agents[0].agent_status = "working"'
+exec tkt auto ACM-12 --auto-plan --notify --poll 1s --json &
+waitstate $FAKE_WT_ROOT/ACM-12 auto plan
+waitgrep 'tab rename .*auto-plan' $FAKE_LOG
+jqeq $FAKE_DIR/herdr.json '[.tabs[] | select(.label | startswith("ACM-12")) | .label]' '["ACM-12 (claude, auto-plan)"]'
+exec tkt ls --no-fetch
+stdout '^ACM-12 .* auto-plan +wait'
+exec tkt ls --no-fetch --json
+envelope '.result.rows[0].auto | [.running, .approve_plan, .yolo]' '[true,true,false]'
+
+# --stop ends the loop at its next look, and the tab loses the mark.
+exec tkt auto ACM-12 --stop
+wait
+stdout '"stop": *"stopped"'
+jqeq $FAKE_DIR/herdr.json '[.tabs[] | select(.label | startswith("ACM-12")) | .label]' '["ACM-12 (claude)"]'
+exec tkt ls --no-fetch
+! stdout 'auto-plan'

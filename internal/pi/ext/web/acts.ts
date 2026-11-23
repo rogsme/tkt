@@ -5,7 +5,7 @@
 
 import { type Attention, choicesOf } from "../attention.ts";
 import { queueStopped } from "../board.ts";
-import { accepted, findings, type Row } from "../model.ts";
+import { accepted, findings, resumeAuto, type Row } from "../model.ts";
 
 /** Act is one button: cmd is the slash command it sends, tab the ticket's
  * tab it opens, and reply opens a box for what to tell the ticket's agent,
@@ -63,7 +63,7 @@ export function cardActs(a: Attention, row: Row | undefined): Act[] {
 			case "done":
 				return { ...act, cmd: `/done ${id}` };
 			case "auto_on":
-				return { ...act, cmd: `/auto ${id} ${row?.auto?.approve_plan ? "auto-plan" : "on"}` };
+				return { ...act, cmd: resumeAuto(row, id) };
 			case "auto_off":
 				return { ...act, cmd: `/auto ${id} off` };
 			case "run":

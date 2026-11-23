@@ -93,8 +93,9 @@ A yolo ticket (tkt auto --yolo) differs at rule 9: a head only the bot
 cleared gets tkt run ID review first, then tkt run ID verify, and once
 verify-pr passed every step, tkt merge ID --autonomous (autonomous_merge).
 
-The AUTO column says on while a tkt auto loop drives the ticket, yolo while a
-tkt auto --yolo loop does, paused while
+The AUTO column says on while a tkt auto loop drives the ticket, auto-plan
+while a tkt auto --auto-plan loop does, yolo while a tkt auto --yolo loop
+does, paused while
 it waits for you (auto.paused and auto.why in --json say why), queued while it
 waits for a slot, stalled when the ticket is marked for auto but no loop runs,
 and hold while the ticket is on hold (tkt hold).

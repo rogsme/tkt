@@ -3,7 +3,7 @@
 // chat sends; the buttons send the slash commands /inbox would run.
 
 import type { Attention } from "../attention.ts";
-import { diffText, pushWaitText, queueOf, queueState, queueStopped, watchStage } from "../board.ts";
+import { autoFlag, diffText, pushWaitText, queueOf, queueState, queueStopped, watchStage } from "../board.ts";
 import { type Row, since } from "../model.ts";
 import type { Board } from "../mirror.ts";
 import { cardActs, type Nav, queueActs, type View } from "./acts.ts";
@@ -102,9 +102,9 @@ function Queue({ rows, g }: { rows: Row[]; g: Go }) {
 function TicketRow({ r, on, need, job, g, now }: { r: Row; on: boolean; need: boolean; job?: string; g: Go; now: number }) {
 	const flags: string[] = [];
 	if (r.chore) flags.push("chore");
+	const af = autoFlag(r);
 	if (r.hold) flags.push("hold");
-	else if (r.auto?.running) flags.push(r.auto.waiting === "slot" ? "queued" : r.auto.paused ? "paused" : r.auto.yolo ? "yolo" : "auto");
-	else if (r.auto?.wanted) flags.push("auto stalled");
+	else if (af) flags.push(af);
 	const ws = watchStage(r);
 	if (ws) flags.push(`watch: ${ws}`);
 	if (r.merge?.place) flags.push(`merge queue ${r.merge.place}`);

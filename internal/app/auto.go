@@ -1049,14 +1049,21 @@ func (w *ctxWorld) resumed() {
 	w.remember(w.memoryNow(), "auto_pause", "", "auto_why", "", "auto_note", "")
 }
 
-// autoTabLabel marks a tab label for a ticket in auto: ACM-12 (claude,
-// auto). A label without a preset, as older tkt gave the default one's
-// tabs, becomes ACM-12 (auto).
-func autoTabLabel(label string) string {
-	if strings.HasSuffix(label, ")") {
-		return strings.TrimSuffix(label, ")") + ", auto)"
+// autoTabLabel marks a tab label with the mode tkt auto drives the ticket
+// in: ACM-12 (claude, auto), or auto-plan or yolo. A label without a
+// preset, as older tkt gave the default one's tabs, becomes ACM-12 (auto).
+func autoTabLabel(label, mode string) string {
+	word := config.ModeAuto
+	switch mode {
+	case autoPlan:
+		word = config.ModeAutoPlan
+	case autoYolo:
+		word = config.ModeYolo
 	}
-	return label + " (auto)"
+	if strings.HasSuffix(label, ")") {
+		return strings.TrimSuffix(label, ")") + ", " + word + ")"
+	}
+	return label + " (" + word + ")"
 }
 
 // labelTab marks the ticket's tab while tkt auto drives it, and takes the
@@ -1076,7 +1083,7 @@ func (w *ctxWorld) labelTab(on bool) {
 	}
 	want := c.Cfg.TabLabel(w.id, preset)
 	if on {
-		want = autoTabLabel(want)
+		want = autoTabLabel(want, w.mode)
 	}
 	tabs, err := c.H.Tabs(c.Ctx)
 	if err != nil {

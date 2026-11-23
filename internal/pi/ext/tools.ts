@@ -9,7 +9,7 @@ import { Type } from "typebox";
 import * as act from "./actions.ts";
 import { phaseLabel, statusText } from "./board.ts";
 import type { Hub } from "./hub.ts";
-import { expandIds, mentions } from "./model.ts";
+import { autoMode, expandIds, mentions } from "./model.ts";
 import { ask, confirm } from "./dialog.ts";
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }], details: undefined });
@@ -46,13 +46,15 @@ export function registerTools(pi: ExtensionAPI, hub: Hub): void {
 				const r = hub.row(id(p.ticket));
 				if (!r) return text(`${id(p.ticket)} has no worktree and no tkt auto loop waits to start it. Known tickets: ${hub.rows.map((x) => x.ticket).join(", ") || "none"}.`);
 				const a = r.auto;
+				const mode = a ? autoMode(a) : "";
 				const auto = !a ? "off"
-					: a.running && a.waiting === "slot" ? "on, queued for a free slot"
-					: a.running && a.waiting === "incident" ? "on, waiting for the incident at the top of the board to end before it sets an agent to work"
-					: a.running && a.paused ? `on, paused for the user (${a.paused}${a.why ? `, ${a.why}` : ""}); it goes on by itself when the ticket moves`
-					: a.running && a.yolo ? "on, yolo: it merges with nobody watching once verify-pr passed every step"
-					: a.running ? `on${a.approve_plan ? ", approving plans" : ""}`
-					: a.wanted ? "stalled: marked for auto, but no loop runs"
+					: a.running && a.waiting === "slot" ? `on in ${mode}, queued for a free slot`
+					: a.running && a.waiting === "incident" ? `on in ${mode}, waiting for the incident at the top of the board to end before it sets an agent to work`
+					: a.running && a.paused ? `on in ${mode}, paused for the user (${a.paused}${a.why ? `, ${a.why}` : ""}); it goes on by itself when the ticket moves`
+					: a.running && mode === "yolo" ? "on in yolo: it merges with nobody watching once verify-pr passed every step"
+					: a.running && mode === "auto-plan" ? "on in auto-plan: it approves the plan too"
+					: a.running ? "on in auto: the user approves the plan, and it drives the ticket from there"
+					: a.wanted ? `stalled in ${mode}: marked for auto, but no loop runs`
 					: a.stop ? `off, last loop ended: ${a.stop}` : "off";
 				const agent = r.agent ? `${(r.agent.background ?? 0) > 0 ? "idle, waiting on its own background task" : r.agent.status} in pane ${r.agent.pane_id}` : "none";
 				const item = hub.items.find((x) => x.ticket === r.ticket);

@@ -19,21 +19,24 @@ func TestLsPretty(t *testing.T) {
 	behind := 2
 	r := &LsResult{Sources: Sources{Herdr: "ok", Forge: "ok"}, now: now, Rows: []Row{
 		{Ticket: "ACM-12", Phase: PhasePlanning, PhaseSince: "2026-01-01T11:55:00Z", Agent: &RowAgent{Status: "working"},
-			Next: Next{Kind: "wait", Text: "wait (agent working)"}, Auto: &RowAuto{Running: true}},
+			Next: Next{Kind: "wait", Text: "wait (agent working)"}, Auto: &RowAuto{Running: true, ApprovePlan: true}},
 		{Ticket: "ACM-13", Phase: PhaseNeedsYou, PhaseSince: "2026-01-01T11:59:30Z", Agent: &RowAgent{Status: "blocked"},
 			PR: &RowPR{Number: 4, State: "OPEN"}, Behind: &behind, Checks: &forge.Checks{State: "ok", Total: 5},
 			Review: &forge.Verdict{Value: "FINDINGS"}, Next: Next{Kind: "human", Text: "answer the agent in its tab"},
 			Auto: &RowAuto{Running: true, Paused: StopNeedsYou}},
 		{Ticket: "ACM-14", Phase: PhaseQueued, PhaseSince: "2026-01-01T10:00:00Z", Next: Next{Kind: "wait", Text: "wait for a free auto slot"},
 			Auto: &RowAuto{Running: true, Waiting: "slot"}},
+		{Ticket: "ACM-15", Phase: PhaseBuilding, PhaseSince: "2026-01-01T11:00:00Z", Agent: &RowAgent{Status: "working"},
+			Next: Next{Kind: "wait", Text: "wait (agent working)"}, Auto: &RowAuto{Running: true}},
 	}}
 	var b strings.Builder
 	r.Pretty(&colorprofile.Writer{Forward: &b, Profile: colorprofile.NoTTY}, "", 200)
 	want := `
-  TICKET  PHASE      TIME  AGENT    PR             CHECKS  REVIEW          AUTO    NEXT
-  ACM-12  planning   5m    working  -              -       -               on      wait (agent working)
-  ACM-13  needs you  30s   blocked  #4 (2 behind)  ok 5    FINDINGS (old)  paused  answer the agent in its tab
-  ACM-14  queued     2h    -        -              -       -               queued  wait for a free auto slot
+  TICKET  PHASE      TIME  AGENT    PR             CHECKS  REVIEW          AUTO       NEXT
+  ACM-12  planning   5m    working  -              -       -               auto-plan  wait (agent working)
+  ACM-13  needs you  30s   blocked  #4 (2 behind)  ok 5    FINDINGS (old)  paused     answer the agent in its tab
+  ACM-14  queued     2h    -        -              -       -               queued     wait for a free auto slot
+  ACM-15  building   1h    working  -              -       -               on         wait (agent working)
 
 `
 	if got := b.String(); got != want {

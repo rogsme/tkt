@@ -129,6 +129,19 @@ export function accepted(row: Row | undefined): boolean {
 	return !!a && (a.at_head || a.carried);
 }
 
+/** autoMode names the mode tkt auto drives a ticket in, as /start and
+ * /auto name it. A yolo ticket also approves its plans. */
+export function autoMode(a: NonNullable<Row["auto"]>): "auto" | "auto-plan" | "yolo" {
+	return a.yolo ? "yolo" : a.approve_plan ? "auto-plan" : "auto";
+}
+
+/** resumeAuto is the /auto line that starts a ticket's loop again in the
+ * mode it had: on would drop auto-plan, and the yolo mark keeps a yolo
+ * ticket one whatever the line says. */
+export function resumeAuto(r: Row | undefined, id: string): string {
+	return `/auto ${id} ${r?.auto?.approve_plan ? "auto-plan" : "on"}`;
+}
+
 /** findings says a verdict asks for changes, from the review bot or from
  * review-pr. */
 export const findings = (verdict: string | undefined): boolean => verdict === "FINDINGS" || verdict === "CHANGES_REQUESTED";

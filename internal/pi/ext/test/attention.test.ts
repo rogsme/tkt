@@ -77,7 +77,9 @@ test("a paused loop needs you, and says how it goes on", () => {
 test("a ticket marked for auto with no loop has stalled", () => {
 	const a = attentionOf(row({ phase: "building", auto: auto({ running: false }) }), false);
 	assert.equal(a?.kind, "stalled");
-	assert.match(a?.text ?? "", /\/auto ACM-12 on/);
+	// It resumes in the mode it had: on would drop auto-plan.
+	assert.match(a?.text ?? "", /\/auto ACM-12 auto-plan resumes it/);
+	assert.match(attentionOf(row({ phase: "building", auto: auto({ running: false, approve_plan: false }) }), false)?.text ?? "", /\/auto ACM-12 on resumes it/);
 	// A running tkt watch starts the loop again by itself.
 	assert.equal(attentionOf(row({ phase: "building", auto: auto({ running: false }) }), false, true), undefined);
 });

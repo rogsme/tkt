@@ -69,7 +69,7 @@ You go to the herdr pane in `~/code/acme/app` and type `tkt`. In a herdr pane in
 tkt  app  4 tickets  4 need you  watch on
 TICKET          AGE  PHASE             TIME AGENT    PR     DIFF        NOTES
 ACM-118         2d   merged            9h   idle     #471   +64 -9      Lock an account after failed logins
-ACM-121         22h  needs you         9h   blocked  -      +212 -40    paused
+ACM-121         22h  needs you         9h   blocked  -      +212 -40    auto-plan paused
 ACM-127         16h  needs fix         13h  idle     #479   +88 -12     Retry failed webhook deliveries with backoff
 deps-2026-10-29 1h   ready to merge    1h   idle     #482   +1.2k -1.1k chore  Upgrade 14 dependencies, two with breaking changes
 
@@ -84,7 +84,7 @@ Each row is a ticket's worktree, a chore's run, or a ticket that waits for a slo
 
 Between the board and the night's herdr notifications, the night is easy to read. Yesterday you left a merge order on ACM-118, and tkt watch carried it out. It merged main into the branch with no agent and waited for the bot to clear the new head. Then it sent finish-ticket the word to merge. finish-ticket merged at 23:15 and named the tickets the merge unblocked. tkt watch stops there: it never removes a merged ticket, so ACM-118 waits on the board with its worktree and tab.
 
-The rest of the night was quieter. The `flaky` chore ran at 06:00, found nothing to change, and tkt watch removed its run at once. The `deps` chore started at 07:00 and opened pull request #482, which the review bot cleared. ACM-127's review came back at 19:30 with findings. ACM-121 runs in full auto, and has waited since 23:10 for an answer to its agent's question.
+The rest of the night was quieter. The `flaky` chore ran at 06:00, found nothing to change, and tkt watch removed its run at once. The `deps` chore started at 07:00 and opened pull request #482, which the review bot cleared. ACM-127's review came back at 19:30 with findings. ACM-121 runs in auto-plan, and has waited since 23:10 for an answer to its agent's question.
 
 To see how ACM-118 went, ask:
 
@@ -107,7 +107,7 @@ ACM-121: the agent asks a question. /peek ACM-121 shows it; answer in its tab. t
   4. Later
 ```
 
-Peek opens the agent's live screen, read again every two seconds. ACM-121 adds a CSV export of orders, and its agent asks which column order to use: the orders table's, or the one finance's import sheet expects, with the date first. A question in the agent's dialog takes its answer in the agent's tab, so you press Esc, switch to the herdr tab `ACM-121 (claude, auto)` and pick the date first. The agent works again, the tkt auto loop goes on by itself, and the item leaves the board.
+Peek opens the agent's live screen, read again every two seconds. ACM-121 adds a CSV export of orders, and its agent asks which column order to use: the orders table's, or the one finance's import sheet expects, with the date first. A question in the agent's dialog takes its answer in the agent's tab, so you press Esc, switch to the herdr tab `ACM-121 (claude, auto-plan)` and pick the date first. The agent works again, the tkt auto loop goes on by itself, and the item leaves the board.
 
 Peeking ends the walk, so you take the rest one at a time. ACM-127 retries failed webhook deliveries, and you drive it by hand. The review bot found that its retry loop sleeps inside the request handler. You say:
 
@@ -260,12 +260,12 @@ ACM-127's address session pushed at 13:32, and its e2e job dies with the runners
 A plain shell in another pane shows the same with `tkt ls`:
 
 ```
-  TICKET   PHASE              TIME  AGENT    PR               CHECKS     REVIEW          AUTO  NEXT
-  ACM-121  ci                 8m    idle     #483             pending 7  FINDINGS (old)  on    wait for CI
-  ACM-124  ready for human    1h    idle     #485 (1 behind)  ok 7       CLEAR           -     tkt run ACM-124 verify
-  ACM-127  needs fix          9m    idle     #479             fail: e2e  FINDINGS (old)  -     tkt run ACM-127 ci
-  ACM-131  building           55m   working  -                -          -               on    wait (agent working)
-  ACM-133  awaiting approval  2h    idle     -                -          -               hold  read the plan with tkt show ACM-133, then tkt approve ACM-133
+  TICKET   PHASE              TIME  AGENT    PR               CHECKS     REVIEW          AUTO       NEXT
+  ACM-121  ci                 8m    idle     #483             pending 7  FINDINGS (old)  auto-plan  wait for CI
+  ACM-124  ready for human    1h    idle     #485 (1 behind)  ok 7       CLEAR           -          tkt run ACM-124 verify
+  ACM-127  needs fix          9m    idle     #479             fail: e2e  FINDINGS (old)  -          tkt run ACM-127 ci
+  ACM-131  building           55m   working  -                -          -               on         wait (agent working)
+  ACM-133  awaiting approval  2h    idle     -                -          -               hold       read the plan with tkt show ACM-133, then tkt approve ACM-133
 
 GitHub reports Actions partial outage; tkt watch and tkt auto start no agent until it ends, or until tkt incidents --ignore
 ```
