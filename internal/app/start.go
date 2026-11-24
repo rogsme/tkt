@@ -347,7 +347,7 @@ func (c *Ctx) startAuto(id, mode string, ts *ticketState) string {
 		c.UI.Warn("%s stays manual: %v", id, err)
 		return config.ModeManual
 	}
-	if err := sp.Spawn(c.Ctx, runner.Cmd{Argv: argv}, autoEnv(os.Environ()), c.Repo.Root, filepath.Join(dir, "auto-"+id+".log")); err != nil {
+	if err := sp.Spawn(c.Ctx, runner.Cmd{Argv: argv}, autoEnv(os.Environ(), c.Getenv), c.Repo.Root, filepath.Join(dir, "auto-"+id+".log")); err != nil {
 		c.UI.Warn("%s stays manual: cannot start tkt auto: %v", id, err)
 		return config.ModeManual
 	}
@@ -383,16 +383,25 @@ func (c *Ctx) respawnAuto(id string, ts *ticketState) bool {
 
 // autoEnv is the environment a tkt auto loop starts with: this one, in the
 // same herdr workspace, where it opens the ticket's tabs, but out of the
-// pane and tab tkt start ran in, and out of a ticket's own TMPDIR.
-func autoEnv(env []string) []string {
+// pane and tab tkt start ran in, and out of a ticket's own TMPDIR. herdr's
+// variables come from getenv, the App's: under a service, the process has
+// none, and tkt watch's App supplies the workspace it found, without which
+// the loop would refuse to run.
+func autoEnv(env []string, getenv func(string) string) []string {
 	var out []string
 	for _, kv := range env {
 		switch {
-		case strings.HasPrefix(kv, "HERDR_PANE_ID="), strings.HasPrefix(kv, "HERDR_TAB_ID="):
+		case strings.HasPrefix(kv, "HERDR_PANE_ID="), strings.HasPrefix(kv, "HERDR_TAB_ID="),
+			strings.HasPrefix(kv, "HERDR_ENV="), strings.HasPrefix(kv, "HERDR_WORKSPACE_ID="):
 		case strings.HasPrefix(kv, "TMPDIR="):
 			out = append(out, "TMPDIR="+tmpRoot(strings.TrimPrefix(kv, "TMPDIR=")))
 		default:
 			out = append(out, kv)
+		}
+	}
+	for _, k := range []string{"HERDR_ENV", "HERDR_WORKSPACE_ID"} {
+		if v := getenv(k); v != "" {
+			out = append(out, k+"="+v)
 		}
 	}
 	return out

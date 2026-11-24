@@ -429,9 +429,13 @@ func (errRestart) Error() string { return "tkt was replaced" }
 // errStep is a step that cannot happen for now, such as a sync while the
 // worktree holds changes. The loop takes it again at its next look; stop,
 // when set, is the pause it shows meanwhile, and the error says why.
+// Handover marks a sync that failed in a way a fresh session fixes, such as
+// a push a hook refused or a conflict: tkt sync kept why, so the next look
+// hands it to that session, and the loop takes that look at once.
 type errStep struct {
 	error
-	stop string
+	stop     string
+	handover bool
 }
 
 func (e errStep) Unwrap() error { return e.error }
@@ -455,6 +459,8 @@ func autoLoop(ctx context.Context, w autoWorld, id string, p AutoPolicy, mem aut
 	// failed and that the loop takes again; incident says it waits for one
 	// to end.
 	pausedOn, retry, incident := carry.PausedOn, carry.Retry, carry.Incident
+	// handed is the error of a sync the loop just handed over.
+	var handed error
 	defer w.dropSlot()
 	for {
 		if !once && w.replaced() {
@@ -489,6 +495,19 @@ func autoLoop(ctx context.Context, w autoWorld, id string, p AutoPolicy, mem aut
 			a = autoStep(v.Next, v.Facts, p, mem)
 		}
 		a = held(a, v.Hold)
+		failed := handed
+		handed = nil
+		if failed != nil && a.Kind == actSync {
+			// The look does not see why the sync failed, so no session takes
+			// it over: the loop takes the sync again only after its poll.
+			if once {
+				return nil, failed
+			}
+			if err := w.sleep(ctx, poll); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if on := a.Why == WaitIncident; on != incident && !once {
 			incident = on
 			w.waitIncident(on, v.Hold)
@@ -575,13 +594,21 @@ func autoLoop(ctx context.Context, w autoWorld, id string, p AutoPolicy, mem aut
 		step := AutoStep{At: w.now().UTC().Format(history.TimeFormat), Action: a.Kind, Stage: a.Stage, Reason: v.Next.Reason, Head: v.Facts.Head}
 		if err := w.act(ctx, a); err != nil {
 			var se errStep
-			if once || !errors.As(err, &se) {
+			if !errors.As(err, &se) || once && !se.handover {
 				return nil, err
 			}
 			// The step did not happen, so the loop takes it again at its
 			// next look, and while it keeps failing, asks for you once.
 			mem = prev
 			w.remember(mem)
+			if se.handover {
+				// As tkt sync starts the session itself, the next look comes
+				// at once and takes the fix, through the same rules as any
+				// other: the round limit, an incident, the settling look.
+				// --once takes it as its one step.
+				handed = err
+				continue
+			}
 			retry = a.key(v.Facts.Head)
 			if key := se.stop + "|" + retry + "|" + se.Error(); se.stop != "" && key != pausedOn {
 				w.paused(se.stop, v, se.Error())
@@ -967,13 +994,9 @@ func (w *ctxWorld) act(ctx context.Context, a autoAct) error {
 	case actSync:
 		res, err := c.App.Sync(ctx, SyncOpts{ID: w.id, NoAgent: true, Dry: c.Dry, noWait: true})
 		if err != nil {
-			if err := syncStepErr(err); err != nil {
-				return err
-			}
+			return syncStepErr(err)
 		}
-		if res != nil {
-			actions = res.Actions
-		}
+		actions = res.Actions
 	}
 	w.actions = append(w.actions, actions...)
 	c.record(history.Event{Ticket: w.id, Event: history.Auto, Action: a.Kind, Stage: a.Stage})
@@ -983,23 +1006,23 @@ func (w *ctxWorld) act(ctx context.Context, a autoAct) error {
 	return nil
 }
 
-// syncStepErr is what the loop makes of a sync that failed: nil when the
-// next look sees why and takes the step it needs, or an errStep that takes
-// the sync again then, with a pause when it needs you.
+// syncStepErr is what the loop makes of a sync that failed: an errStep
+// that hands it to a fresh session at the next look, or that takes the sync
+// again then, with a pause when it needs you.
 func syncStepErr(err error) error {
 	switch apperr.As(err).Code {
 	case apperr.SyncConflict:
 		// The base moved again since the look, and now conflicts: the next
 		// look sees the conflict and runs resolve.
-		return nil
+		return errStep{error: err, handover: true}
 	case apperr.TicketLocked, apperr.AgentBusy, apperr.SyncPushBusy:
 		// Another tkt command, or an agent, works on it right now, or other
 		// syncs push and its turn comes later.
 		return errStep{error: err}
 	}
 	if fixable(err) {
-		// tkt sync kept why, and the next look hands it to a fresh session.
-		return errStep{error: err}
+		// tkt sync kept why, and the next look hands it to sync-fix.
+		return errStep{error: err, handover: true}
 	}
 	return errStep{error: err, stop: StopSyncFailed}
 }

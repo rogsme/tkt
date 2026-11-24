@@ -1,6 +1,7 @@
 # A ticket marked for auto whose loop is gone, as after a reboot, gets its
 # loop back from tkt watch, in the mode it had. A loop tkt started a moment
-# ago is not started again, and neither is one on hold.
+# ago is not started again, and neither is one on hold. Under a service,
+# outside any herdr pane, the loop gets the workspace tkt watch found.
 mkdir $HOME/.config/tkt
 cp $WORK/config.toml $HOME/.config/tkt/config.toml
 exec tkt start ACM-12
@@ -34,6 +35,27 @@ stdout 'tkt watch started its tkt auto loop again'
 # The loop runs, and the next pass leaves it be.
 exec tkt watch --once --json
 envelope '.result.tickets[0].action' ''
+exec tkt auto ACM-12 --stop
+waitgrep 'ACM-12  stopped' $REPO/.git/tkt/auto-ACM-12.log
+
+# Under a service, the process has none of herdr's variables, and a loop
+# started without them refuses to run.
+rm $REPO/.git/tkt/auto-ACM-12.log
+exec sh -c 'printf "auto=on\nauto_spawned=\n" >> $REPO/.git/worktrees/ACM-12/tkt/state'
+env HERDR_ENV=
+env HERDR_WORKSPACE_ID=
+env HERDR_TAB_ID=
+env HERDR_PANE_ID=
+exec tkt watch --once --json
+envelope '.result.tickets[0] | [.action, .reason]' '["auto","auto"]'
+env HERDR_ENV=1
+env HERDR_WORKSPACE_ID=w1
+env HERDR_TAB_ID=w1:t1
+env HERDR_PANE_ID=w1:p1
+exec sleep 2
+exec tkt ls --no-fetch --json
+envelope '.result.rows[0].auto | [.wanted, .running]' '[true,true]'
+! grep 'HERDR_ENV is not set' $REPO/.git/tkt/auto-ACM-12.log
 exec tkt auto ACM-12 --stop
 waitgrep 'ACM-12  stopped' $REPO/.git/tkt/auto-ACM-12.log
 

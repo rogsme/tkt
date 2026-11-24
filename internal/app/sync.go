@@ -296,7 +296,7 @@ func (c *Ctx) syncBranch(id, path string, wait bool) (*SyncResult, error) {
 	push := gitx.Argv(path, "push", "--quiet", f.Remote, next+":refs/heads/"+id)
 	if r := c.Git.DoExpendable(c.Ctx, 10*time.Minute, push); !r.OK() {
 		return nil, c.syncFailed(id, path, head, c.undo(path, next, head, apperr.New(apperr.GitFailed, "git push to %s failed: %s", f.Remote, oneLine(r.ErrText())).
-			WithHint("tkt sync %s tries again", id)), r.ErrText()+r.Out())
+			WithHint("tkt sync %s hands it to a fresh session", id)), r.ErrText()+r.Out())
 	}
 	res.Outcome, res.NewHead = SyncMerged, next
 	c.record(history.Event{Ticket: id, Event: history.Sync, Action: SyncMerged})
