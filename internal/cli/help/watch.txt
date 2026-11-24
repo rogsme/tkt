@@ -14,7 +14,8 @@ ticket, from the same rules as tkt ls:
     beside the ticket's agent, once per head; a sync that failed another
     way gets sync-fix there;
   - a ticket marked for auto whose tkt auto loop is gone, as after a
-    reboot: it starts the loop again, in the mode it had;
+    reboot: it starts the loop again, in the mode it had, in the herdr
+    workspace it found when it runs outside a pane;
   - a merge order from tkt merge holds at the head, its checks passed and
     review-pr's READY_FOR_HUMAN is at the head: it sends finish-ticket the
     merge line in a fresh session, for one ticket at a time. A base that

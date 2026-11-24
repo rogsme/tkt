@@ -647,3 +647,21 @@ func TestAutoTabLabelNamesTheMode(t *testing.T) {
 		}
 	}
 }
+
+// A loop tkt watch starts under a service gets herdr's variables from
+// watch's App, since the process has none, and refuses to run without them.
+// One started in a pane keeps its workspace, and leaves the pane, the tab
+// and a ticket's TMPDIR behind.
+func TestAutoEnv(t *testing.T) {
+	getenv := func(env map[string]string) func(string) string { return func(k string) string { return env[k] } }
+	service := map[string]string{"HERDR_ENV": "1", "HERDR_WORKSPACE_ID": "w2"}
+	got := autoEnv([]string{"PATH=/bin", "HOME=/home/dev"}, getenv(service))
+	if want := []string{"PATH=/bin", "HOME=/home/dev", "HERDR_ENV=1", "HERDR_WORKSPACE_ID=w2"}; !slices.Equal(got, want) {
+		t.Errorf("under a service: %q, want %q", got, want)
+	}
+	pane := map[string]string{"HERDR_ENV": "1", "HERDR_WORKSPACE_ID": "w1", "HERDR_PANE_ID": "w1:p3", "HERDR_TAB_ID": "w1:t2"}
+	got = autoEnv([]string{"PATH=/bin", "HERDR_ENV=1", "HERDR_WORKSPACE_ID=w1", "HERDR_PANE_ID=w1:p3", "HERDR_TAB_ID=w1:t2", "TMPDIR=/tmp/tkt-acme-app-ACM-1-123"}, getenv(pane))
+	if want := []string{"PATH=/bin", "TMPDIR=/tmp", "HERDR_ENV=1", "HERDR_WORKSPACE_ID=w1"}; !slices.Equal(got, want) {
+		t.Errorf("in a pane: %q, want %q", got, want)
+	}
+}
