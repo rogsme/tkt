@@ -13,7 +13,9 @@ decides. It reads the same facts as tkt ls, then:
   - merges a moved base itself when the merge is clean, as tkt sync does,
     with no agent and no fix round; on a conflict it runs resolve, which only
     merges and resolves (it runs git merge-tree on each look to tell the
-    two apart);
+    two apart); when the sync fails in a way a fresh session fixes, such as
+    a push a pre-push hook refuses, or a conflict that came after the look,
+    it runs sync-fix or resolve at once, as tkt sync would, as a fix round;
   - runs address on findings, and ci when checks fail, each in a fresh
     session;
   - runs review-pr on a head the bot cleared, unless workflow.md turns CI
@@ -95,5 +97,7 @@ waits for the incident. tkt incidents --ignore lets every loop go on at its
 next look, until the incident ends; tkt run starts one stage anyway.
 
 --once takes at most one step and exits 0, saying what it did, what it waits
-for, or why it would stop or pause. With --dry-run it prints the step instead.
+for, or why it would stop or pause. A sync that fails in a way a fresh session
+fixes goes on to that session in the same call, so --once reports the
+sync-fix or resolve run. With --dry-run it prints the step instead.
 --notify shows a herdr notification when the loop pauses for you or ends.

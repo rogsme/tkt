@@ -169,7 +169,11 @@ type simWorld struct {
 	forgeErr int
 	// failSync makes that many syncs fail, as with changes in the worktree.
 	failSync int
-	resumes  int
+	// fixSync makes that many syncs fail in a way a fresh session fixes, as
+	// a push a hook refused; unseen keeps that failure from the next look.
+	fixSync int
+	unseen  bool
+	resumes int
 	// hold is what the status pages report; incidents records each time the
 	// loop starts and stops waiting for one to end.
 	hold      string
@@ -224,6 +228,13 @@ func (w *simWorld) act(_ context.Context, a autoAct) error {
 		if w.failSync > 0 {
 			w.failSync--
 			return errStep{error: errors.New("ACM-1 has uncommitted changes"), stop: StopSyncFailed}
+		}
+		if w.fixSync > 0 {
+			w.fixSync--
+			if !w.unseen {
+				w.f.SyncFail = syncFailure
+			}
+			return errStep{error: errors.New("git push to origin failed"), handover: true}
 		}
 		w.acts = append(w.acts, "sync")
 		w.f.Head, w.f.Verdict, w.f.AtHead, w.f.Checks = "h2", "", false, "pending"
@@ -577,6 +588,55 @@ func TestAutoLoopRetriesASyncThatFails(t *testing.T) {
 	}
 }
 
+// A sync that fails in a way a fresh session fixes, such as a push a hook
+// refused, goes to sync-fix at a look that comes at once, as tkt sync starts
+// that session itself: --once takes the fix as its one step, and a loop
+// spends a round on it. The scripts give no poll, so a poll fails the run.
+func TestAutoLoopHandsAFailedSyncOver(t *testing.T) {
+	ctx := context.Background()
+	base := Facts{ID: "ACM-1", PRState: "OPEN", Agent: "idle", Checks: "ok", Head: "h1", Behind: 2, Verdict: "STALE_BASE", AtHead: true, BotWait: time.Hour}
+	w := &simWorld{f: base, started: true, fixSync: 1}
+	res, err := autoLoop(ctx, w, "ACM-1", AutoPolicy{MaxRounds: 5}, autoMemory{}, autoCarry{}, simPoll, true, false)
+	if err != nil || res.Did == nil || res.Did.Action != actRun || res.Did.Stage != "sync-fix" || res.Did.Reason != ReasonSyncFailed || res.Rounds != 1 {
+		t.Fatalf("--once: %+v %v", res, err)
+	}
+	if !slices.Equal(w.acts, []string{"run:sync-fix"}) {
+		t.Errorf("--once acts %v", w.acts)
+	}
+
+	// A loop goes on once the fix pushed.
+	w = &simWorld{f: base, started: true, wanted: true, fixSync: 1,
+		turns: []func(*Facts){func(f *Facts) { pushed("h2")(f); f.SyncFail = "" }},
+		polls: []func(*Facts){func(f *Facts) { f.PRState = "MERGED" }}}
+	if _, err := autoLoop(ctx, w, "ACM-1", AutoPolicy{MaxRounds: 5}, autoMemory{}, autoCarry{}, simPoll, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(w.acts, []string{"run:sync-fix"}) || w.mem.Rounds != 1 || len(w.pauses) != 0 || !slices.Equal(w.stops, []string{StopMerged}) {
+		t.Errorf("loop acts %v rounds %d pauses %v stops %v", w.acts, w.mem.Rounds, w.pauses, w.stops)
+	}
+
+	// At the round limit, the fix waits for you.
+	w = &simWorld{f: base, started: true, fixSync: 1}
+	if res, err := autoLoop(ctx, w, "ACM-1", AutoPolicy{MaxRounds: 1}, autoMemory{Rounds: 1}, autoCarry{}, simPoll, true, false); err != nil || res.Stop != StopRoundLimit {
+		t.Errorf("round limit: %+v %v", res, err)
+	}
+
+	// A look that does not see the failure gets no second sync from --once,
+	// which reports the failure, and a loop's comes only after its poll.
+	w = &simWorld{f: base, started: true, fixSync: 1, unseen: true}
+	if _, err := autoLoop(ctx, w, "ACM-1", AutoPolicy{MaxRounds: 5}, autoMemory{}, autoCarry{}, simPoll, true, false); err == nil || !strings.Contains(err.Error(), "git push to origin failed") || len(w.acts) != 0 {
+		t.Errorf("unseen --once: %v acts %v", err, w.acts)
+	}
+	w = &simWorld{f: base, started: true, wanted: true, fixSync: 1, unseen: true,
+		polls: []func(*Facts){func(*Facts) {}, func(f *Facts) { f.PRState = "MERGED" }}}
+	if _, err := autoLoop(ctx, w, "ACM-1", AutoPolicy{MaxRounds: 5}, autoMemory{}, autoCarry{}, simPoll, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(w.acts, []string{"sync"}) || len(w.polls) != 0 {
+		t.Errorf("unseen loop acts %v polls left %d", w.acts, len(w.polls))
+	}
+}
+
 func TestAutoLoopRestartsOnANewTkt(t *testing.T) {
 	asking := Facts{ID: "ACM-1", Agent: "blocked", Stage: "start", Behind: -1}
 	t.Run("a pause carries over without a second notification", func(t *testing.T) {
@@ -627,8 +687,12 @@ func TestAutoSyncStepErr(t *testing.T) {
 	if !errors.As(busy, &se) || se.stop != "" {
 		t.Errorf("busy push: %#v", busy)
 	}
-	if err := syncStepErr(apperr.New(apperr.SyncConflict, "conflicts")); err != nil {
-		t.Errorf("conflict: %v", err)
+	// A conflict, and a failure after the fetch that tkt sync kept, go to a
+	// fresh session at a look that comes at once.
+	for _, err := range []error{apperr.New(apperr.SyncConflict, "conflicts"), apperr.New(apperr.GitFailed, "git push to origin failed").With("sync_log", "sync.log")} {
+		if !errors.As(syncStepErr(err), &se) || !se.handover || se.stop != "" {
+			t.Errorf("%v: %#v", err, se)
+		}
 	}
 	if !errors.As(syncStepErr(apperr.New(apperr.WorktreeDirty, "dirty")), &se) || se.stop != StopSyncFailed {
 		t.Errorf("a dirty worktree pauses for you: %#v", se)

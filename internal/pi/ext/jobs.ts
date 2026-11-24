@@ -26,6 +26,13 @@ interface SyncResult {
 	failed: string;
 }
 
+/** AutoOnceResult is the part of tkt auto --once's result a notice needs:
+ * the step it took, which may differ from the one its dry run named, as
+ * when the sync failed and went to sync-fix. */
+interface AutoOnceResult {
+	did: { action: string; stage?: string; reason: string } | null;
+}
+
 /** doneText is the notice a job gives when it went through, so a button
  * you pressed says how it ended, or "" for a job that failed, since the
  * board shows that, or that reports its own result, as a quiet one's
@@ -48,6 +55,13 @@ export function doneText(job: Job, env: Envelope): string {
 					return `${t}: the sync failed${r.failed ? `: ${r.failed}` : ""}; a fresh session fixes it in a split.`;
 			}
 			return `${t}: merging its base hit ${conflicts}.`;
+		}
+		case "auto": {
+			const did = (env.result as AutoOnceResult | undefined)?.did;
+			if (did?.action === "sync") return `${t}: merged its base and pushed the merge.`;
+			if (did?.action === "run" && did.reason === "sync_failed_fix") return `${t}: the sync failed, so a fresh session runs ${did.stage} in a split.`;
+			if (did?.action === "run") return `${t}: ${did.stage} runs in a fresh session.`;
+			break;
 		}
 		case "start":
 			return `${t}: started.`;

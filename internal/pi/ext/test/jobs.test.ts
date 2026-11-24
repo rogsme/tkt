@@ -74,6 +74,13 @@ test("a job that went through gives a notice, and one that reports itself gives 
 		"ACM-12: merging its base hit conflicts in go.mod, main.go; a fresh session resolves it in a split.",
 	);
 	assert.equal(doneText({ ticket: "ACM-12", label: "review", args: ["run", "ACM-12", "review"] }, ok), "ACM-12: review runs in a fresh session.");
+	// The next step names the step tkt auto took, which a failed sync hands
+	// over to sync-fix.
+	const step = { ticket: "ACM-12", label: "sync", args: ["auto", "ACM-12", "--once"] };
+	assert.equal(doneText(step, synced({ did: { action: "run", stage: "sync-fix", reason: "sync_failed_fix" } })), "ACM-12: the sync failed, so a fresh session runs sync-fix in a split.");
+	assert.equal(doneText(step, synced({ did: { action: "sync", reason: "base_moved" } })), "ACM-12: merged its base and pushed the merge.");
+	assert.equal(doneText(step, synced({ did: { action: "run", stage: "address", reason: "findings" } })), "ACM-12: address runs in a fresh session.");
+	assert.equal(doneText(step, synced({ did: null })), "ACM-12: tkt auto went through.");
 	assert.equal(doneText(sync, { ...ok, ok: false }), "");
 	assert.equal(doneText({ ...sync, quiet: true }, ok), "");
 	assert.equal(doneText({ ...sync, then: () => {} }, ok), "");
