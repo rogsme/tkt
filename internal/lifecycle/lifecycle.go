@@ -1,11 +1,12 @@
 // Package lifecycle reads the project configuration that /setup-rogs writes:
-// the tracker's ticket id pattern, the forge's fields, and the features
-// workflow.md turns on.
+// the tracker's ticket id pattern, the forge's fields, the generated paths
+// its CI gate names, and the features workflow.md turns on.
 package lifecycle
 
 import (
 	"bufio"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -33,6 +34,11 @@ type Config struct {
 	RE      *regexp.Regexp
 	Prefix  string
 	Forge   Forge
+	// Generated holds the paths of forge.md's "- Generated paths:" line in
+	// "## CI gate", without a trailing slash: paths only automation on the
+	// base writes, under which a base that moved still leaves a head
+	// containing it (rogs-skills 8fd7ed8). Empty means none.
+	Generated []string
 	// Features holds the rows of workflow.md's feature table that read on.
 	// An older configuration may lack the file or a row: both mean off.
 	Features map[string]bool
@@ -98,6 +104,7 @@ func Load(root string) (Config, error) {
 		return c, apperr.New(apperr.ForgeConfigIncomplete,
 			"%s: '## Forge' needs '- Remote:' and '- Base branch:' lines", c.ForgeFile)
 	}
+	c.Generated = generatedPaths(sectionLine(forge, "## CI gate", "Generated paths"))
 	workflow, _ := readLines(filepath.Join(root, contract.WorkflowFile))
 	c.Features = features(workflow)
 	return c, nil
@@ -160,10 +167,18 @@ func checkMarker(path string, lines []string, id string) error {
 // forgeField returns the first "- Name: value" line inside "## Forge", cut at
 // the first ";", without backticks or trailing dots and spaces.
 func forgeField(lines []string, name string) string {
+	v, _, _ := strings.Cut(sectionLine(lines, "## Forge", name), ";")
+	v = strings.ReplaceAll(v, "`", "")
+	return strings.TrimRight(v, " \t.")
+}
+
+// sectionLine returns the value of the first "- Name: value" line inside a
+// section, as written.
+func sectionLine(lines []string, section, name string) string {
 	in := false
 	prefix := "- " + name + ":"
 	for _, line := range lines {
-		if line == "## Forge" {
+		if line == section {
 			in = true
 			continue
 		}
@@ -171,13 +186,52 @@ func forgeField(lines []string, name string) string {
 			break
 		}
 		if in && strings.HasPrefix(line, prefix) {
-			v := strings.TrimLeft(strings.TrimPrefix(line, prefix), " ")
-			v, _, _ = strings.Cut(v, ";")
-			v = strings.ReplaceAll(v, "`", "")
-			return strings.TrimRight(v, " \t.")
+			return strings.TrimLeft(strings.TrimPrefix(line, prefix), " ")
 		}
 	}
 	return ""
+}
+
+// generatedPaths reads the value of the "- Generated paths:" line: the
+// backticked paths before the first sentence ends, since the template's
+// fixed sentences follow, and a project may add more, with commands in
+// backticks. "none" and an unfilled line name none. A path that would cover
+// more than a directory or a file, such as ".", "/" or a glob, is dropped:
+// tkt never takes more of the base for generated than the line says.
+func generatedPaths(v string) []string {
+	if strings.HasPrefix(v, "{{") {
+		// The template's own example is backticked too.
+		return nil
+	}
+	var out []string
+	tick, start := false, 0
+	for i := 0; i < len(v); i++ {
+		switch {
+		case v[i] == '`' && !tick:
+			tick, start = true, i+1
+		case v[i] == '`':
+			tick = false
+			if p, ok := cleanGenerated(v[start:i]); ok {
+				out = append(out, p)
+			}
+		case v[i] == '.' && !tick && (i+1 == len(v) || v[i+1] == ' '):
+			return out
+		}
+	}
+	return out
+}
+
+// cleanGenerated takes a path from the line as a slash-separated path
+// relative to the repository's root, without "./" or a trailing slash.
+func cleanGenerated(p string) (string, bool) {
+	p = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(p), "./"), "/")
+	switch {
+	case p == "", p == ".", strings.HasPrefix(p, "/"), strings.ContainsAny(p, "*?[\\{"), path.Clean(p) != p:
+		return "", false
+	case p == "..", strings.HasPrefix(p, "../"), strings.Contains(p, "/../"), strings.HasSuffix(p, "/.."):
+		return "", false
+	}
+	return p, true
 }
 
 // RequireGitHub refuses a forge other than GitHub, for commands that read

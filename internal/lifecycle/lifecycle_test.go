@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"gitlab.com/rogs/tkt/internal/apperr"
@@ -119,5 +120,31 @@ func TestRequireGitHub(t *testing.T) {
 	c.Forge.Kind = "Gitea"
 	if err := c.RequireGitHub("done"); code(err) != apperr.ForgeUnsupported {
 		t.Errorf("Gitea: %v", err)
+	}
+}
+
+func TestLoadReadsGeneratedPaths(t *testing.T) {
+	gate := func(line string) string {
+		return forge + "\n## CI gate\n\n- Automation that moves the base branch: a bot commits the wiki.\n" + line + "\n\n## Pull requests\n\n- Generated paths: `elsewhere/`.\n"
+	}
+	cases := []struct {
+		name, forge string
+		want        []string
+	}{
+		{"a project's own sentence after it", gate("- Generated paths: `docs/wiki/`. A head contains the base when the base is an ancestor of it, or when every change the base made since their merge base is under these paths. `just branch-sync status` decides; re-check it immediately before every push."), []string{"docs/wiki"}},
+		{"two paths", gate("- Generated paths: `docs/wiki/`, `./api/schema.json` and `site/v1.2/`. A head contains the base."), []string{"docs/wiki", "api/schema.json", "site/v1.2"}},
+		{"none", gate("- Generated paths: none. A head contains the base when every change is under these paths."), nil},
+		{"unfilled", gate("- Generated paths: {{FILL: paths that only such automation writes, for example `docs/wiki/`, or \"none\"}}. A head contains the base."), nil},
+		{"no CI gate", forge, nil},
+		{"paths that cover too much", gate("- Generated paths: `.`, `/`, `../x`, `docs/../src`, `*.md`, `docs/wiki/`."), []string{"docs/wiki"}},
+	}
+	for _, tc := range cases {
+		c, err := Load(project(t, tracker, tc.forge))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if !slices.Equal(c.Generated, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.name, c.Generated, tc.want)
+		}
 	}
 }

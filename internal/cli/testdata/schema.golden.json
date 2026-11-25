@@ -868,6 +868,7 @@
           }
         ],
         "base": "string",
+        "base_generated": "integer",
         "conflicts": "array of string",
         "dropped": "string",
         "dry_run": "boolean",
@@ -1435,6 +1436,7 @@
               },
               "nullable": true
             },
+            "base_generated": "integer",
             "base_merge": "string",
             "behind": "integer or null",
             "blocked_reason": "string",

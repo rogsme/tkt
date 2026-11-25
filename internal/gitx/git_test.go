@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -266,4 +267,81 @@ func at(fs []File, i int) any {
 		return fs[i]
 	}
 	return nil
+}
+
+func TestContainsBase(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	g := Git{R: runner.Exec{}}
+	ctx := context.Background()
+	wiki := []string{"docs/wiki"}
+	// Each case starts from a base holding guide.md and docs/wiki/home.md,
+	// a ticket branch with its own commit, and then moves the base.
+	cases := []struct {
+		name      string
+		move      [][]string
+		generated []string
+		want      bool
+	}{
+		{"base an ancestor", nil, wiki, true},
+		{"only the wiki", [][]string{{"write", "docs/wiki/home.md"}, {"write", "docs/wiki/new.md"}}, wiki, true},
+		{"the wiki and more", [][]string{{"write", "docs/wiki/home.md"}, {"write", "other.txt"}}, wiki, false},
+		{"a rename into the wiki", [][]string{{"mv", "guide.md", "docs/wiki/guide.md"}}, wiki, false},
+		{"a rename out of the wiki", [][]string{{"mv", "docs/wiki/home.md", "home.md"}}, wiki, false},
+		{"a path that only starts like one", [][]string{{"write", "docs/wikipedia.md"}}, wiki, false},
+		{"no generated paths", [][]string{{"write", "docs/wiki/home.md"}}, nil, false},
+	}
+	for _, tc := range cases {
+		dir := t.TempDir()
+		t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(dir, "gitconfig"))
+		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+		for k, v := range map[string]string{"GIT_AUTHOR_NAME": "Acme", "GIT_AUTHOR_EMAIL": "dev@example.com", "GIT_COMMITTER_NAME": "Acme", "GIT_COMMITTER_EMAIL": "dev@example.com"} {
+			t.Setenv(k, v)
+		}
+		git := func(args ...string) {
+			t.Helper()
+			if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+		n := 0
+		write := func(name string) {
+			t.Helper()
+			n++
+			os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755)
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(fmt.Sprintf("%s %s %d\n", tc.name, name, n)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git("add", name)
+		}
+		git("init", "-q", "-b", "main")
+		write("guide.md")
+		write("docs/wiki/home.md")
+		git("commit", "-q", "-m", "start")
+		git("switch", "-q", "-c", "ACM-12")
+		write("ticket.txt")
+		git("commit", "-q", "-m", "ACM-12 work")
+		git("switch", "-q", "main")
+		for _, m := range tc.move {
+			if m[0] == "mv" {
+				git("mv", m[1], m[2])
+			} else {
+				write(m[1])
+			}
+		}
+		if len(tc.move) > 0 {
+			git("commit", "-q", "-m", "the base moves")
+		}
+		got, err := g.ContainsBase(ctx, dir, "ACM-12", "main", tc.generated)
+		if err != nil || got != tc.want {
+			t.Errorf("%s: %v, %v; want %v", tc.name, got, err, tc.want)
+		}
+		if tc.name == "only the wiki" {
+			// git failing is never a match.
+			if got, err := g.ContainsBase(ctx, dir, "ACM-12", "no-such-ref", wiki); got || err == nil {
+				t.Errorf("a bad ref: %v, %v", got, err)
+			}
+		}
+	}
 }

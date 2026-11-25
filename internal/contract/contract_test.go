@@ -45,6 +45,23 @@ func TestSetupSeedsParse(t *testing.T) {
 	}
 }
 
+// The CI gate's Generated paths line names the paths a base may move in and
+// still leave a head containing it (gitlab.com/rogs/skills 8fd7ed8).
+func TestCIGateNamesGeneratedPaths(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "docs/agents")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "issue-tracker.md"), []byte(read(t, "issue-tracker.md")), 0o644)
+	os.WriteFile(filepath.Join(dir, "forge.md"), []byte(read(t, "forge.md")+"\n"+read(t, "forge-ci-gate.md")), 0o644)
+	c, err := lifecycle.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(c.Generated, []string{"docs/wiki"}) {
+		t.Errorf("generated paths %q", c.Generated)
+	}
+}
+
 func TestReviewSummariesCarryVerdicts(t *testing.T) {
 	head := strings.Repeat("a1", 20)
 	for name, want := range map[string]string{

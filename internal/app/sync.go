@@ -58,13 +58,21 @@ type SyncResult struct {
 	Actions   []Action   `json:"actions"`
 	// Failed says why the sync failed when a fresh session fixes it.
 	Failed string `json:"failed"`
-	base   string
-	failed string
+	// BaseGenerated counts the base commits an up to date branch lacks,
+	// every change of which is under forge.md's generated paths.
+	BaseGenerated int `json:"base_generated"`
+	base          string
+	failed        string
+	generated     string
 }
 
 func (r *SyncResult) Text(w io.Writer) {
 	switch r.Outcome {
 	case SyncUpToDate:
+		if r.BaseGenerated > 0 {
+			fmt.Fprintf(w, "%s  up to date with %s (%d commit%s ahead only in %s)\n", r.Ticket, r.base, r.BaseGenerated, plural(r.BaseGenerated), r.generated)
+			return
+		}
 		fmt.Fprintf(w, "%s  up to date with %s\n", r.Ticket, r.base)
 	case SyncMerged:
 		fmt.Fprintf(w, "%s  merged %s (%s) and pushed %s%s\n", r.Ticket, r.base, short(r.Base), or(short(r.NewHead), "the merge"), r.droppedText())
@@ -243,8 +251,19 @@ func (c *Ctx) syncBranch(id, path string, wait bool) (*SyncResult, error) {
 		return nil, apperr.New(apperr.UnpushedCommits, "%s has commits that are not on %s/%s; tkt sync pushes only its own merge", id, f.Remote, id).
 			WithHint("push them or let the ticket's agent finish, then tkt sync %s", id)
 	}
-	if c.Git.IsAncestor(c.Ctx, path, base, head) {
+	// The head contains the base when the base moved only in generated
+	// paths, which no check or review reads (rogs-skills 8fd7ed8): a merge
+	// would only make a head that needs a fresh review. When git cannot
+	// tell, tkt merges.
+	in, err := c.Git.ContainsBase(c.Ctx, path, head, base, c.LC.Generated)
+	if err != nil {
+		c.UI.Warn("%s: cannot tell whether %s moved only in generated paths: %v; merging it", id, res.base, err)
+	}
+	if in {
 		res.Outcome = SyncUpToDate
+		if n := c.Git.Count(c.Ctx, path, head+".."+base); n > 0 {
+			res.BaseGenerated, res.generated = n, strings.Join(c.LC.Generated, ", ")
+		}
 		c.syncCleared(path)
 		return res, nil
 	}
