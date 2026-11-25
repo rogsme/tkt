@@ -10,7 +10,7 @@ This page follows one ticket, `ACM-123`, from the tracker to a merged pull reque
 | The forge | Holds the branch and the pull request: GitHub, Gitea or GitLab. The skills drive it through `gh`, `tea` or `glab`. tkt reads it through `gh`, so `tkt ls` and `tkt done` support GitHub only. It pushes one thing to it, a base merge that merges clean, and removes one: the pull request and branch of a ticket you drop with `tkt drop`, when every commit on that branch is yours. |
 | CI | Runs the checks on every push. Every claim that CI is green names the exact head it ran on. |
 | The skills | Do the thinking: plan, implement, review, fix, merge. Each one ends with a `Status:` line and never starts the next one. |
-| `docs/agents/*.md` | The project's lifecycle configuration, written by `/setup-rogs`. The skills read all of it; tkt reads the ticket id pattern, the `## Forge` fields, and the rows of workflow.md's feature table that turn on agent verification and autonomous runs. |
+| `docs/agents/*.md` | The project's lifecycle configuration, written by `/setup-rogs`. The skills read all of it; tkt reads the ticket id pattern, the `## Forge` fields, the `Generated paths:` line of forge.md's `## CI gate`, and the rows of workflow.md's feature table that turn on agent verification and autonomous runs. |
 | Claude Code or OpenCode | The harness that runs a skill. tkt calls the pair of harness and model a preset. |
 | herdr | The terminal multiplexer. It holds one tab per ticket and knows whether each agent is working, blocked, idle or done. |
 | worktrunk (`wt`) | Creates and removes worktrees, and runs their hooks. |
@@ -501,6 +501,8 @@ A sync killed during its push, so that it could neither push its merge nor take 
 When a sync fails after its fetch, as when a pre-push hook refuses the push, tkt keeps why: `tkt ls --json` shows the reason under the row's `sync` while the head is the one it failed on, `tkt history` lists it, and a log in the ticket's temporary directory holds everything git and its hooks printed. The tkt agent's chat reads it from there when you ask why a sync failed.
 
 A clean merge does not make the pull request's review brief stale: the merge commit's tree equals what `git merge-tree` gives for its two parents, and review-pr checks that for itself instead of trusting tkt.
+
+Some projects have a bot that commits to the base after every merge, such as a generated wiki. forge.md's `## CI gate` names the paths only that bot writes on its `Generated paths:` line, such as `docs/wiki/`. A head still contains a base that moved only under those paths: every path the base changed since their merge base is under one of them, a rename counting as both its old and its new path. Such a base is no reason to sync. `tkt sync` says `up to date with origin/main (1 commit ahead only in docs/wiki)`, makes no merge and pushes nothing, so the head keeps its checks and its review. `tkt ls --json` gives the row `behind` 0 and counts those commits in `base_generated`, so no next step, `tkt watch`, `tkt auto` or `tkt merge` waits on a sync for them. When git cannot tell, tkt takes the base for behind. The skills read the line the same way.
 
 A sync costs a CI run and a review, so tkt syncs a ticket that is behind only at the moments that need it:
 

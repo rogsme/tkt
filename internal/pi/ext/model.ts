@@ -48,8 +48,11 @@ export interface Row {
 	 * passed on head, from verify-pr's evidence when evidence. It counts for
 	 * the head when at_head, or carried over clean merges of the base. */
 	confirmed?: Confirmation | null;
-	/** behind counts the base's commits the branch lacks, or null. */
+	/** behind counts the base's commits the branch lacks, or null; 0 when
+	 * they change only forge.md's generated paths, which base_generated
+	 * counts then. */
 	behind?: number | null;
+	base_generated?: number;
 	next: Next;
 	stage: string;
 	launch: string;

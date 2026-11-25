@@ -1,0 +1,110 @@
+# A base that moved only in the generated paths forge.md's CI gate names
+# still leaves the head containing it (rogs-skills 8fd7ed8): tkt sync leaves
+# the branch as it is and pushes nothing, tkt ls names no sync, and the
+# steps stay ready to merge. A base that moved anywhere else, a rename across
+# the boundary included, still needs the sync.
+cp $WORK/forge.md $REPO/docs/agents/forge.md
+cp $WORK/guide.md $REPO/guide.md
+realgit -C $REPO add docs/agents/forge.md guide.md
+realgit -C $REPO commit -q -m 'name the generated paths'
+realgit -C $REPO push -q origin main
+exec tkt start ACM-12
+env WT=$FAKE_WT_ROOT/ACM-12
+cp $WORK/ticket.txt $WT/ticket.txt
+realgit -C $WT add ticket.txt
+realgit -C $WT commit -q -m 'ACM-12 work'
+realgit -C $WT push -q origin ACM-12
+gitvar H1 $WT HEAD
+jqedit $WORK/prs.json 'walk(if type == "string" then gsub("H1"; $H1) else . end)'
+env FAKE_GH_PRS=$WORK/prs.json
+
+# The wiki workflow commits to the base after another ticket merged.
+mkdir $REPO/docs/wiki
+cp $WORK/wiki.md $REPO/docs/wiki/home.md
+realgit -C $REPO add docs/wiki/home.md
+realgit -C $REPO commit -q -m 'docs(wiki): update generated wiki [skip ci]'
+realgit -C $REPO push -q origin main
+
+resetlog
+exec tkt sync ACM-12 --json
+envelope '.result | [.outcome, .base_generated, .new_head]' '["up_to_date",1,""]'
+logged git -C $REPO fetch --prune --quiet origin
+! logcontains 'merge --no-ff'
+! logcontains ' push '
+gitvar SAME $WT HEAD
+exec echo $SAME
+stdout ^$H1
+realgit -C $WORK/origin.git rev-parse ACM-12
+stdout ^$H1
+exec tkt sync ACM-12
+stdout '^ACM-12  up to date with origin/main \(1 commit ahead only in docs/wiki\)$'
+
+# Nothing else takes it for a branch behind its base either.
+exec tkt ls --json
+envelope '.result.rows[0] | [.behind, .base_generated, .base_merge, .next.reason]' '[0,1,"","review_clear"]'
+resetlog
+exec tkt watch --once --json
+! logcontains 'merge --no-ff'
+! logcontains ' push '
+exec tkt merge ACM-12 --passed all --json
+envelope '.result | [.action, .waits, .head]' '["merging","","'$H1'"]'
+grep '^Use the finish-ticket skill to merge the PR. Human verification steps 1 and 2 passed on head '$H1'.' $FAKE_DIR/prompts
+
+# The wiki and anything else: tkt sync merges and pushes.
+cp $WORK/wiki2.md $REPO/docs/wiki/home.md
+cp $WORK/other.txt $REPO/other.txt
+realgit -C $REPO add docs/wiki/home.md other.txt
+realgit -C $REPO commit -q -m 'another ticket merged, and its wiki'
+realgit -C $REPO push -q origin main
+resetlog
+exec tkt sync ACM-12 --json
+envelope '.result | [.outcome, .base_generated]' '["merged",0]'
+gitvar H2 $WT HEAD
+logged git -C $WT push --quiet origin $H2:refs/heads/ACM-12
+realgit -C $WORK/origin.git rev-parse ACM-12
+stdout ^$H2
+
+# A rename into the generated paths changes a path outside them too.
+realgit -C $REPO mv guide.md docs/wiki/guide.md
+realgit -C $REPO commit -q -m 'move the guide into the wiki'
+realgit -C $REPO push -q origin main
+resetlog
+exec tkt sync ACM-12 --json
+envelope '.result | [.outcome, .base_generated]' '["merged",0]'
+gitvar H3 $WT HEAD
+logged git -C $WT push --quiet origin $H3:refs/heads/ACM-12
+houserules
+
+-- forge.md --
+<!-- rogs-skills config v1: forge -->
+# Forge
+
+## Forge
+
+- Kind: GitHub
+- Host: github.com
+- Repository: acme/app
+- Remote: origin
+- Base branch: main; re-read with: `gh repo view`
+
+## Operations
+
+## CI gate
+
+- Gate checks: every check reported for the head.
+- Automation that moves the base branch: the Wiki workflow commits `docs(wiki): update generated wiki [skip ci]` to `main` after every merge.
+- Generated paths: `docs/wiki/`. A head contains the base when the base is an ancestor of it, or when every change the base made since their merge base is under these paths. `just branch-sync status` decides; re-check it immediately before every push.
+-- guide.md --
+The guide.
+-- ticket.txt --
+ACM-12's change.
+-- wiki.md --
+Generated wiki.
+-- wiki2.md --
+Generated wiki, again.
+-- other.txt --
+Another ticket's change.
+-- prs.json --
+[{"number": 7, "state": "OPEN", "headRefName": "ACM-12", "headRefOid": "H1", "headRepository": {"nameWithOwner": "acme/app"},
+  "mergeable": "MERGEABLE", "statusCheckRollup": [{"name": "tests", "status": "COMPLETED", "conclusion": "SUCCESS"}],
+  "reviews": [{"body": "Reviewed head: H1\nReviewed base: cccc\nVerdict: READY_FOR_HUMAN\n\n## Human verification\n\n1. Open http://localhost:3000/login and sign in with a wrong password.\n   Expected: the form shows an error.\n2. Sign out, then press Back.\n   Expected: the login page shows.\n", "submittedAt": "2026-01-02T00:00:00Z", "commit": {"oid": "H1"}}]}]

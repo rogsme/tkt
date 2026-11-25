@@ -187,7 +187,11 @@ type Row struct {
 	// verification step passed on its head, and whether that holds for the
 	// pull request's head.
 	Confirmed *forge.Confirmation `json:"confirmed"`
-	Behind    *int                `json:"behind"`
+	// Behind counts the base commits the branch lacks, except when every
+	// change they make is under forge.md's generated paths: then the head
+	// contains the base, Behind is 0, and BaseGenerated counts them.
+	Behind        *int `json:"behind"`
+	BaseGenerated int  `json:"base_generated"`
 	// BaseMerge says how merging the base into a pull request that is
 	// behind would go, clean or conflict, when tkt auto or tkt watch tried
 	// it with git merge-tree; tkt ls leaves it "".
@@ -795,6 +799,17 @@ func (c *Ctx) row(ctx context.Context, l *look, t ticketWorktree) (Row, Facts) {
 	}
 	if l.hasBase {
 		if n := c.Git.Count(rctx, t.Path, "HEAD.."+l.baseRef); n >= 0 {
+			if n > 0 && len(c.LC.Generated) > 0 {
+				// A base that moved only in generated paths needs no sync
+				// (rogs-skills 8fd7ed8); git failing to tell says it does.
+				head := "HEAD"
+				if row.PR != nil && row.PR.State == "OPEN" && row.PR.Head != "" && c.Git.Rev(rctx, t.Path, row.PR.Head+"^{commit}") != "" {
+					head = row.PR.Head
+				}
+				if in, err := c.Git.ContainsBase(rctx, t.Path, head, l.baseRef, c.LC.Generated); err == nil && in {
+					row.BaseGenerated, n = n, 0
+				}
+			}
 			row.Behind = &n
 		}
 		if d, ok := c.Git.DiffStat(rctx, t.Path, l.baseRef+"...HEAD"); ok {

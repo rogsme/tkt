@@ -243,6 +243,62 @@ func (g Git) IsAncestor(ctx context.Context, dir, commit, ref string) bool {
 	return g.run(ctx, 0, "-C", dir, "merge-base", "--is-ancestor", commit, ref).OK()
 }
 
+// ContainsBase reports whether head contains base as rogs-skills defines it
+// (forge.md "## CI gate", the Generated paths line, skills 8fd7ed8): base is
+// an ancestor of head, or every path base changed since their merge base is
+// under one of generated, such as a wiki a bot commits to the base after
+// every merge. Renames count as a delete and an add, so one that crosses
+// into or out of a generated path changes a path outside it. With more than
+// one merge base, each must pass. An error says git could not tell, which
+// never counts as contained.
+func (g Git) ContainsBase(ctx context.Context, dir, head, base string, generated []string) (bool, error) {
+	fail := func(what string, r runner.Result) (bool, error) {
+		return false, apperr.New(apperr.GitFailed, "git %s failed in %s: %s", what, dir, runner.Head(strings.TrimSpace(r.ErrText()), 200))
+	}
+	// merge-base --is-ancestor exits 1 for no, and more on an error.
+	switch r := g.run(ctx, 0, "-C", dir, "merge-base", "--is-ancestor", base, head); r.Code {
+	case 0:
+		return true, nil
+	case 1:
+	default:
+		return fail("merge-base --is-ancestor", r)
+	}
+	if len(generated) == 0 {
+		return false, nil
+	}
+	r := g.run(ctx, 0, "-C", dir, "merge-base", "--all", head, base)
+	bases := strings.Fields(r.Out())
+	switch {
+	case r.Code == 1 && len(bases) == 0:
+		// Unrelated histories: the base's whole tree is new to head.
+		return false, nil
+	case !r.OK() || len(bases) == 0:
+		return fail("merge-base --all", r)
+	}
+	for _, mb := range bases {
+		r := g.run(ctx, 0, "-C", dir, "diff", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", "-z", mb, base, "--")
+		if !r.OK() {
+			return fail("diff", r)
+		}
+		for _, p := range strings.Split(r.Out(), "\x00") {
+			if p != "" && !underAny(p, generated) {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// underAny reports whether p is one of dirs or a path inside one.
+func underAny(p string, dirs []string) bool {
+	for _, d := range dirs {
+		if p == d || strings.HasPrefix(p, d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // Rev returns the object a revision names, such as a commit for
 // refs/remotes/origin/main or a tree for HEAD^{tree}, or "" when it names
 // none.
