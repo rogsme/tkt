@@ -5,13 +5,13 @@
 // slash commands.
 
 import type { Attention } from "../attention.ts";
-import { autoFlag, diffText } from "../board.ts";
+import { diffText } from "../board.ts";
 import type { Board } from "../mirror.ts";
 import { accepted, ago, findings, type Row, since, type Verification } from "../model.ts";
 import { eventText, type HistoryResult, latestReview, local, type Mark, stepsText } from "../report.ts";
-import { cardActs, type Tab, tabs, ticketActs } from "./acts.ts";
+import { type Badge, cardActs, moreActs, type Tab, tabBadge, tabs, ticketActs, ticketSwitches } from "./acts.ts";
 import { look, parseAnsi } from "./ansi.ts";
-import { ActButtons, Failure, type Go, Loading, Md, Phase, Reply, RunButton } from "./bits.ts";
+import { ActButtons, Failure, type Go, icons, Loading, Md, More, Phase, Reply, RunButton, Switch } from "./bits.ts";
 import { type File, lines, section, total } from "./diff.ts";
 import { md, mdStep } from "./md.ts";
 import { useQuery } from "./query.ts";
@@ -50,7 +50,7 @@ export function Ticket({ id, tab, board, g, now, asked }: { id: string; tab: Tab
 		${items.map((a) => html`<${Need} key=${a.key} a=${a} r=${row} g=${g} />`)}
 		<nav class="tabs" role="tablist">
 			${tabs.map(
-				(t) => html`<button role="tab" aria-selected=${t.tab === tab} class=${t.tab === tab ? "on" : ""} onClick=${() => g.go({ ticket: id, tab: t.tab })}>${t.label}</button>`,
+				(t) => html`<button role="tab" aria-selected=${t.tab === tab} class=${t.tab === tab ? "on" : ""} onClick=${() => g.go({ ticket: id, tab: t.tab })}>${t.label}<${TabBadge} b=${tabBadge(row, t.tab)} /></button>`,
 			)}
 		</nav>
 		<div class="tab-body" role="tabpanel">
@@ -65,36 +65,73 @@ export function Ticket({ id, tab, board, g, now, asked }: { id: string; tab: Tab
 }
 
 function Head({ r, g, now, job, items }: { r: Row; g: Go; now: number; job?: string; items: Attention[] }) {
-	// What the ticket needs from you has its own buttons, just below.
+	// What the ticket needs from you has its own buttons, just below, and
+	// the one that moves it on is there: the header's buttons step back.
 	const asked = new Set(items.flatMap((a) => cardActs(a, r).map((x) => x.cmd)));
-	const acts = [...ticketActs(r).filter((a) => !asked.has(a.cmd)), { label: "Tell the agent", reply: true }];
-	const agent = !r.agent ? "no agent" : (r.agent.background ?? 0) > 0 ? "agent waits on a background task" : `agent ${r.agent.status}`;
+	const acts = [...ticketActs(r).filter((a) => !asked.has(a.cmd)), { label: "Tell the agent", reply: true }].map((a) => (items.length > 0 ? { ...a, main: false } : a));
+	const agent = !r.agent ? "no agent" : (r.agent.background ?? 0) > 0 ? "waits on a background task" : r.agent.status;
+	const dot = !r.agent ? "none" : (r.agent.background ?? 0) > 0 ? "waiting" : r.agent.status;
+	const more = moreActs(r);
 	return html`<header class="t-head">
-		<h2>${r.ticket} ${r.title && html`<span class="t-title">${r.title}</span>`}</h2>
-		<div class="facts">
+		<div class="t-title-row">
+			<h2 class="t-id">${r.ticket}</h2>
+			${r.title && html`<span class="t-title">${r.title}</span>`}
 			<${Phase} row=${r} />
-			<span>${since(r.phase_since, now)} in this phase</span>
-			<span>started ${since(r.started, now)} ago</span>
-			<span>${agent}${r.agent ? ` (${r.agent.harness})` : ""}</span>
-			${r.pr && (r.pr.url ? html`<a href=${r.pr.url} target="_blank" rel="noopener noreferrer">#${r.pr.number}</a>` : html`<span>#${r.pr.number}</span>`)}
-			${diffText(r) !== "-" && html`<span title="what the branch changes">${diffText(r)}</span>`}
-			${r.chore && html`<span class="tag">chore ${r.chore}</span>`}
-			${r.hold && html`<span class="tag">hold</span>`}
-			${autoFlag(r) && html`<span class=${r.auto?.yolo ? "tag yolo" : "tag"} title="how tkt auto drives it">${autoFlag(r)}</span>`}
 			${job && html`<span class="tag job">${job}...</span>`}
 		</div>
-		${r.next?.text && html`<p class="next">Next: ${r.next.text}</p>`}
-		<${ActButtons} acts=${acts} ticket=${r.ticket} g=${g} small=${true} />
+		<div class="facts">
+			<span class="fact"><span class=${`agent ${dot}`}></span>${r.agent ? `agent ${agent}, ${r.agent.harness}` : "no agent"}</span>
+			${r.pr && html`<${PrFact} r=${r} />`}
+			${diffText(r) !== "-" && html`<span class="fact mono" title="what the branch changes"><span class="add">+${r.diff?.added}</span> <span class="del">-${r.diff?.removed}</span></span>`}
+			${(r.behind ?? 0) > 0 && html`<span class="fact warn">${r.behind} behind the base</span>`}
+			${r.chore && html`<span class="tag">chore ${r.chore}</span>`}
+			<span class="fact dim">${since(r.phase_since, now)} in this phase, started ${since(r.started, now)} ago</span>
+		</div>
+		<div class="t-bar">
+			<div class="t-acts"><${ActButtons} acts=${acts} ticket=${r.ticket} g=${g} /></div>
+			${ticketSwitches(r).map((s) => html`<${Switch} key=${s.key} s=${s} g=${g} />`)}
+			${more.length > 0 && html`<${More} acts=${more} onPick=${(a: { cmd?: string }) => a.cmd && g.run(a.cmd)} />`}
+		</div>
+		${r.next?.text && html`<p class="next"><b>Next</b> ${r.next.text}</p>`}
 	</header>`;
+}
+
+/** PrFact is the pull request in a line: its number, its checks and its
+ * review. */
+function PrFact({ r }: { r: Row }) {
+	const pr = r.pr!;
+	const b = tabBadge(r, "pr");
+	const checks = !r.checks ? "" : b?.tone === "bad" ? "checks fail" : b?.tone === "warn" ? "checks run" : "checks pass";
+	const v = r.review;
+	return html`<span class="fact">
+		${pr.url ? html`<a href=${pr.url} target="_blank" rel="noopener noreferrer">#${pr.number}</a>` : html`<span>#${pr.number}</span>`}
+		${checks && html`<span class=${`dot ${b?.tone}`}></span>${checks}`}
+		${v && html`<span class="sep">|</span><span class=${findings(v.verdict) ? "warn" : v.verdict === "CLEAR" || v.verdict === "APPROVED" ? "ok" : ""}>${verdictWords(v.verdict)}${v.at_head ? "" : ", older head"}</span>`}
+	</span>`;
+}
+
+/** verdictWords says a review's verdict in plain words. */
+function verdictWords(v: string): string {
+	if (findings(v)) return "changes requested";
+	if (v === "CLEAR" || v === "APPROVED") return "review clear";
+	return v.toLowerCase().replaceAll("_", " ");
+}
+
+/** TabBadge is what a tab shows beside its name. */
+function TabBadge({ b }: { b?: Badge }) {
+	if (!b) return null;
+	if (b.added !== undefined) return html`<span class="badge mono"><span class="add">+${b.added}</span> <span class="del">-${b.removed}</span></span>`;
+	if (b.dot) return html`<span class=${`dot ${b.tone}`} aria-hidden="true"></span>`;
+	return html`<span class=${`badge ${b.tone}`}>${b.text}</span>`;
 }
 
 /** Need is what the ticket needs from you, with /inbox's answers. */
 function Need({ a, r, g }: { a: Attention; r: Row; g: Go }) {
-	return html`<div class=${`card wide ${a.kind}`}>
-		<div class="card-head"><span class="what">Needs you: ${a.title}</span></div>
-		<p>${a.text}</p>
-		<${ActButtons} acts=${cardActs(a, r)} ticket=${a.ticket} g=${g} small=${true} />
-	</div>`;
+	return html`<section class=${`need-panel ${a.kind}`} aria-label=${`Needs you: ${a.title}`}>
+		<div class="need-head">${icons.alert}<span>Needs you: ${a.title}</span></div>
+		<p>${a.web}</p>
+		<${ActButtons} acts=${cardActs(a, r)} ticket=${a.ticket} g=${g} max=${5} />
+	</section>`;
 }
 
 function MessageTab({ r, g, now }: { r: Row; g: Go; now: number }) {
@@ -125,11 +162,11 @@ function PrTab({ r, g }: { r: Row; g: Go }) {
 			</dd>
 			<dt>Checks</dt>
 			<dd>
-				${!c ? "none read" : html`<span class=${`state ${c.state}`}>${c.state}</span>, ${c.total} in all${c.pending ? `, ${c.pending} pending` : ""}${c.failing.length ? html`; failing: ${c.failing.join(", ")}` : ""}`}
+				${!c ? "none read" : html`<span class=${`state ${c.state}`}>${c.state}</span> ${c.total} in all${c.pending ? `, ${c.pending} pending` : ""}${c.failing.length ? html`; failing: ${c.failing.join(", ")}` : ""}`}
 			</dd>
 			<dt>Review</dt>
 			<dd>
-				${!r.review ? "none yet" : html`<code>${r.review.verdict}</code> on <code>${r.review.head.slice(0, 7)}</code>${r.review.at_head ? ", the head" : ", an older head"}`}
+				${!r.review ? "none yet" : html`<span class=${`state ${findings(r.review.verdict) ? "findings" : r.review.verdict === "CLEAR" || r.review.verdict === "APPROVED" ? "passed" : ""}`}>${verdictWords(r.review.verdict)}</span> on <code>${r.review.head.slice(0, 7)}</code>${r.review.at_head ? ", the head" : ", an older head"}`}
 				${accepted(r) && html`; you accepted it as it is${r.accepted?.at_head ? "" : ", carried over clean merges of the base"}: ${r.accepted?.reason}`}
 			</dd>
 			<dt>Base</dt>
@@ -154,7 +191,7 @@ function ReviewSummary({ r, g }: { r: Row; g: Go }) {
 	if (!v) return html`<p class="muted">tkt could not read the review's summary from the forge.</p>`;
 	return html`<details class="report" open=${findings(v.verdict)}>
 		<summary><h3>${findings(v.verdict) ? "What the review found" : "The review's summary"}: <code>${v.verdict}</code> on <code>${v.head}</code> by ${v.author}</h3></summary>
-		<${Md} text=${v.body} />
+		<div class="md" dangerouslySetInnerHTML=${{ __html: mdStep(v.body) }}></div>
 		${r.pr?.url && html`<p class="meta"><a href=${r.pr.url + "/files"} target="_blank" rel="noopener noreferrer">Any line comments are on the forge</a>.</p>`}
 	</details>`;
 }

@@ -4,6 +4,7 @@
 
 import type { Item } from "../chat.ts";
 import type { Image } from "../mirror.ts";
+import { CopyButton, icons } from "./bits.ts";
 import { md } from "./md.ts";
 import type { Send } from "./query.ts";
 import { completions, type State } from "./state.ts";
@@ -53,7 +54,7 @@ function ItemView({ it, live = false }: { it: Item; live?: boolean }) {
 			const state = !it.done ? "running" : it.error ? "failed" : "";
 			return html`<details class=${`tool${it.error ? " failed" : ""}`}>
 				<summary><span class="name">${it.name}</span> ${it.args} ${state && html`<span class="state">${state}</span>`}</summary>
-				${it.done && html`<pre>${it.result || "(no output)"}</pre>`}
+				${it.done && html`<div class="code-block">${it.result && html`<${CopyButton} text=${it.result} label="Copy the output" />`}<pre>${it.result || "(no output)"}</pre></div>`}
 			</details>`;
 		}
 		case "note":
@@ -148,7 +149,7 @@ export function Composer({ s, send }: { s: State; send: Send }) {
 					(im, i) => html`<figure><img src=${im.url} alt=${`pasted image ${i + 1}`} /><button title="Remove" aria-label="Remove image" onClick=${() => setImages((list) => list.filter((_, j) => j !== i))}>x</button></figure>`,
 				)}
 			</div>`}
-			<div class="row">
+			<div class="field">
 				<textarea
 					ref=${area}
 					rows="1"
@@ -159,8 +160,8 @@ export function Composer({ s, send }: { s: State; send: Send }) {
 					onKeyDown=${onKey}
 					onPaste=${onPaste}
 				></textarea>
-				${s.busy && html`<button class="btn quiet" onClick=${() => send({ t: "stop" })} title="Stop the model, as Escape does in the terminal">Stop</button>`}
-				<button class="btn" onClick=${submit} disabled=${!open || (!text.trim() && images.length === 0)}>Send</button>
+				${s.busy && html`<button class="btn quiet small" onClick=${() => send({ t: "stop" })} title="Stop the model, as Escape does in the terminal">Stop</button>`}
+				<button class="btn square small send" onClick=${submit} disabled=${!open || (!text.trim() && images.length === 0)} title="Send (Enter)" aria-label="Send">${icons.send}</button>
 			</div>
 			<div class="hint">${s.busy ? "The model works: what you send now reaches it at its next step." : "Enter sends, Shift+Enter starts a new line. Paste an image to send it along."}</div>
 		</div>

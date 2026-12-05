@@ -306,3 +306,39 @@ test("a yolo loop's pause and its failed base need you", () => {
 	assert.equal(base?.kind, "failed");
 	assert.match(base?.text ?? "", /checks on the base failed/);
 });
+
+test("the web page's line names no ticket and no command, since the card and its buttons do", () => {
+	const human = (reason: string) => ({ kind: "human" as const, reason, argv: null, text: "" });
+	const pr = { number: 4, state: "OPEN", head: "abc" };
+	const rows = [
+		row({ phase: "awaiting_approval", last_status: "AWAITING_APPROVAL" }),
+		row({ phase: "needs_you", agent: { ...working, status: "blocked" }, next: human("agent_blocked") }),
+		row({ phase: "ready_for_human", pr }),
+		row({ phase: "ready_to_merge", pr, confirmed: { head: "abc1234", waived: [] } }),
+		row({ phase: "needs_you", last_status: "READY_FOR_REVIEW", next: human("ready_no_pr") }),
+		row({ phase: "needs_you", last_status: "", next: human("check_agent") }),
+		row({ phase: "blocked", last_status: "BLOCKED", blocked_reason: "Waiting on ACM-9." }),
+		row({ phase: "merged", pr }),
+		row({ phase: "closed", pr }),
+		row({ phase: "needs_fix", agent: null, next: { kind: "command", reason: "findings", argv: [], text: "tkt run ACM-12 address" } }),
+		row({ phase: "needs_fix", auto: auto({ paused: "round_limit", rounds: 3 }), next: human("findings") }),
+		row({ phase: "needs_fix", auto: auto({ paused: "no_progress" }), next: human("findings") }),
+		row({ phase: "building", auto: auto({ running: false }), agent: working, next: { kind: "wait", reason: "agent_working", argv: null, text: "wait" } }),
+	];
+	let seen = 0;
+	for (const r of rows) {
+		const a = attentionOf(r, false);
+		if (!a) continue;
+		seen++;
+		assert.ok(a.web, `${a.kind} has a web line`);
+		assert.doesNotMatch(a.web, /ACM-12/, a.web);
+		assert.doesNotMatch(a.web, /(^|\s)\/[a-z]/, a.web);
+		assert.doesNotMatch(a.web, /[\u2013\u2014]/, a.web);
+	}
+	assert.ok(seen >= 10, `only ${seen} rows needed you`);
+	const paused = attentionOf(rows[10], false);
+	assert.match(paused?.web ?? "", /^tkt auto paused after 3 fix runs/);
+	assert.equal(attentionOf(rows[3], false)?.web, "Every human verification step passed on abc1234, and pull request #4 waits for your word to merge.");
+	const u = unblockedOf({ ticket: "ACM-15", by: "ACM-12" });
+	assert.equal(u?.web, "Unblocked: ACM-12 merged, and its blockers are all done.");
+});

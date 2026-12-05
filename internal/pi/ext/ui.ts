@@ -7,7 +7,7 @@
 
 import type { ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Editor, type EditorTheme, Key, matchesKey, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { type BoardState, boardColumns, boardLines, footer, grid, order, title } from "./board.ts";
+import { type BoardKey, type BoardState, boardColumns, boardKeys, boardLines, footer, grid, order, title } from "./board.ts";
 import { type Row, type Stamp, stampText, typedMatches } from "./model.ts";
 import { cycle, type Mark, tally } from "./report.ts";
 
@@ -247,9 +247,7 @@ export function panel(theme: Theme, lines: string[]): string[] {
 	return lines.map((l) => on + l.replace(/\x1b\[(?:0|49)?m/g, (m) => m + on) + "\x1b[49m");
 }
 
-export type BoardAction = { key: "show" | "peek" | "check" | "approve" | "next" | "auto" | "done" | "inbox"; ticket: string };
-
-const boardKeys: Record<string, BoardAction["key"]> = { p: "peek", c: "check", a: "approve", n: "next", o: "auto", d: "done", i: "inbox" };
+export type BoardAction = { key: "show" | BoardKey; ticket: string };
 
 /** board shows the tickets in columns and returns what you picked for the
  * selected one. */

@@ -8,10 +8,11 @@
 import type { Dialog, Theme, ToPage } from "../mirror.ts";
 import { type Incident, incidentText, typedMatches } from "../model.ts";
 import { type Mark, tally } from "../report.ts";
-import { hashOf, type Nav, navOf, type Tab } from "./acts.ts";
-import { type Go, RunButton } from "./bits.ts";
+import { hashOf, keyCmd, type Nav, navOf, type Tab, tabs, ticketOrder, type View } from "./acts.ts";
+import { copiedMs, copyText, type Go, icons, RunButton, useStored } from "./bits.ts";
 import { Left } from "./left.ts";
 import { md, mdStep } from "./md.ts";
+import { Keys, Palette } from "./palette.ts";
 import { dropAll, type Send, settle } from "./query.ts";
 import { apply, type Event, initial, type State, title } from "./state.ts";
 import { Composer, Transcript } from "./talk.ts";
@@ -64,9 +65,11 @@ function App() {
 		if (s.theme) document.documentElement.dataset.theme = s.theme;
 	}, [s.theme]);
 	const [chat, setChat] = useChatShown();
+	const [over, setOver] = useState<"" | "palette" | "keys">("");
+	useKeys({ s, nav, g, chat, setChat, over, setOver });
 	const dialog = s.dialogs[0];
 	return html`<div class="app">
-		<${Top} s=${s} g=${g} dispatch=${dispatch} chat=${chat} setChat=${setChat} />
+		<${Top} s=${s} g=${g} nav=${nav} dispatch=${dispatch} chat=${chat} setChat=${setChat} find=${() => setOver("palette")} keys=${() => setOver("keys")} />
 		<${Banner} link=${s.link} />
 		<${Incidents} list=${s.board?.incidents ?? []} g=${g} />
 		<div class=${`cols${chat ? "" : " no-chat"}`}>
@@ -78,6 +81,8 @@ function App() {
 			</section>
 		</div>
 		${dialog && html`<${Ask} key=${dialog.id} d=${dialog} send=${send} />`}
+		${!dialog && over === "palette" && html`<${Palette} board=${s.board} commands=${s.commands} nav=${nav} g=${g} close=${() => setOver("")} />`}
+		${!dialog && over === "keys" && html`<${Keys} close=${() => setOver("")} />`}
 		<${Toasts} s=${s} dispatch=${dispatch} />
 	</div>`;
 }
@@ -112,26 +117,105 @@ function useNow(): number {
 	return now;
 }
 
+/** useKeys gives the page its keys, as webKeys in acts.ts lists them.
+ * One listener serves them all. It leaves a key alone while you type in a
+ * box, while a question, the palette or a menu is open, and while Ctrl,
+ * Alt or Meta is held, except Ctrl+K, which opens the palette from
+ * anywhere. A ticket key sends what the ticket's button sends, so a risky
+ * one asks the question it asks in the terminal. */
+function useKeys(p: { s: State; nav: Nav; g: Go; chat: boolean; setChat: (on: boolean) => void; over: string; setOver: (o: "" | "palette" | "keys") => void }) {
+	const latest = useRef(p);
+	latest.current = p;
+	const prefix = useRef(0);
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			const { s, nav, g, chat, setChat, over, setOver } = latest.current;
+			if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
+				e.preventDefault();
+				setOver(over === "palette" ? "" : "palette");
+				return;
+			}
+			if (over || s.dialogs.length > 0 || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+			const t = e.target as HTMLElement | null;
+			if (t?.closest?.("input, textarea, select, [contenteditable], [role=menu]")) return;
+			const row = "ticket" in nav ? s.board?.rows.find((r) => r.ticket === nav.ticket) : undefined;
+			const tab = "ticket" in nav ? nav.tab : undefined;
+			// g starts a two-key move: g b to the board, g s to Start.
+			const g2 = Date.now() - prefix.current < 1200;
+			prefix.current = 0;
+			if (g2 && (e.key === "b" || e.key === "s")) {
+				e.preventDefault();
+				g.go(e.key === "b" ? { board: true } : { view: "start" });
+				return;
+			}
+			const tabAt = (i: number) => row && g.go({ ticket: row.ticket, tab: tabs[(i + tabs.length) % tabs.length].tab });
+			const at = tabs.findIndex((x) => x.tab === tab);
+			switch (e.key) {
+				case "g":
+					prefix.current = Date.now();
+					break;
+				case "?":
+					setOver("keys");
+					break;
+				case "j":
+				case "k": {
+					const list = ticketOrder(s.board?.rows ?? [], s.board?.items ?? []);
+					if (list.length === 0) return;
+					const i = row ? list.findIndex((r) => r.ticket === row.ticket) : -1;
+					const next = i < 0 ? 0 : Math.max(0, Math.min(list.length - 1, i + (e.key === "j" ? 1 : -1)));
+					g.go({ ticket: list[next].ticket, tab: tab ?? "message" });
+					break;
+				}
+				case "[":
+				case "]":
+					if (!row) return;
+					tabAt(at + (e.key === "]" ? 1 : -1));
+					break;
+				case "/":
+					if (!chat) setChat(true);
+					requestAnimationFrame(() => {
+						const box = document.querySelector<HTMLTextAreaElement>(".composer textarea");
+						if (!box || box.disabled) return;
+						box.focus();
+						box.value = "/";
+						box.dispatchEvent(new Event("input", { bubbles: true }));
+					});
+					break;
+				case "t": {
+					const tell = document.querySelector<HTMLButtonElement>(".t-head [data-reply]");
+					if (!tell) return;
+					tell.click();
+					requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".t-head .reply textarea")?.focus());
+					break;
+				}
+				case "i": {
+					const first = document.querySelector<HTMLElement>(".inbox .item-main");
+					if (!first) return;
+					first.focus();
+					break;
+				}
+				default: {
+					if (/^[1-9]$/.test(e.key)) {
+						if (!row || Number(e.key) > tabs.length) return;
+						tabAt(Number(e.key) - 1);
+						break;
+					}
+					const cmd = keyCmd(e.key, row);
+					if (!cmd || g.link !== "open") return;
+					g.run(cmd);
+				}
+			}
+			e.preventDefault();
+		};
+		addEventListener("keydown", onKey);
+		return () => removeEventListener("keydown", onKey);
+	}, []);
+}
+
 /** useChatShown is whether the chat column shows. It stays mounted while
- * hidden, so a half-typed message survives. The choice is this browser's
- * alone, since a phone and a desktop want different ones. */
+ * hidden, so a half-typed message survives. */
 function useChatShown(): [boolean, (on: boolean) => void] {
-	const [on, setOn] = useState(() => {
-		try {
-			return localStorage.getItem("tkt.chat") !== "hidden";
-		} catch {
-			return true;
-		}
-	});
-	const set = (v: boolean) => {
-		setOn(v);
-		try {
-			localStorage.setItem("tkt.chat", v ? "shown" : "hidden");
-		} catch {
-			// Storage refused, as in a private window: the choice lasts this visit.
-		}
-	};
-	return [on, set];
+	return useStored("tkt.chat", true);
 }
 
 function useClosed(dialogs: Dialog[]): number {
@@ -212,7 +296,10 @@ async function why(): Promise<"closed" | "denied"> {
 	}
 }
 
-function Top({ s, g, dispatch, chat, setChat }: { s: State; g: Go; dispatch: (e: Event) => void; chat: boolean; setChat: (on: boolean) => void }) {
+/** views are the header's links: the board, then the repository's views. */
+const views: { label: string; view?: View }[] = [{ label: "Board" }, { label: "Start", view: "start" }, { label: "Suggest", view: "suggest" }, { label: "Chores", view: "chores" }, { label: "Stats", view: "stats" }, { label: "Version", view: "version" }];
+
+function Top({ s, g, nav, dispatch, chat, setChat, find, keys }: { s: State; g: Go; nav: Nav; dispatch: (e: Event) => void; chat: boolean; setChat: (on: boolean) => void; find: () => void; keys: () => void }) {
 	const dark = s.theme ? s.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 	const flip = () => {
 		const theme: Theme = dark ? "light" : "dark";
@@ -226,25 +313,29 @@ function Top({ s, g, dispatch, chat, setChat }: { s: State; g: Go; dispatch: (e:
 			e.preventDefault();
 			g.go({ board: true });
 		}}>${s.repo ? `tkt ${s.repo}` : "tkt"}</a></h1>
-		${w && html`<span class=${`chip watch-${w}`} title="tkt watch keeps tickets moving: it syncs bases, fixes checks and carries out merge orders">watch ${w}</span>`}
-		${s.board?.update && html`<a href="#version" class="chip update" onClick=${(e: MouseEvent) => {
-			e.preventDefault();
-			g.go({ view: "version" });
-		}}>tkt ${s.board.update} is out</a>`}
+		<nav class="views" aria-label="Views">
+			${views.map((v) => {
+				const on = v.view ? "view" in nav && nav.view === v.view : "board" in nav;
+				return html`<a href=${`#${v.view ?? ""}`} class=${on ? "on" : ""} aria-current=${on ? "page" : undefined} onClick=${(e: MouseEvent) => {
+					e.preventDefault();
+					g.go(v.view ? { view: v.view } : { board: true });
+				}}>${v.label}${v.view === "version" && s.board?.update && html`<span class="badge ok" title=${`tkt ${s.board.update} is out`}>${s.board.update}</span>`}</a>`;
+			})}
+		</nav>
 		<span class="spacer"></span>
+		<button class="find" onClick=${find} aria-label="Find" title="Find a ticket, an action, a command or a view (Ctrl+K)">${icons.search}<span>Find</span><kbd>Ctrl K</kbd></button>
+		${w && html`<span class=${`chip watch-${w}`} title="tkt watch keeps tickets moving: it syncs bases, fixes checks and carries out merge orders"><span class="dot"></span>watch ${w}</span>`}
 		${state && html`<span class="status" title="the model in the chat"><span class=${`dot ${s.busy ? "busy" : "on"}`}></span>model ${state}</span>`}
-		<button class="icon" onClick=${() => setChat(!chat)} aria-pressed=${chat} title=${chat ? "Hide the chat" : "Show the chat"} aria-label=${chat ? "Hide the chat" : "Show the chat"}>
-			${panel}
+		<button class="btn quiet square" onClick=${() => setChat(!chat)} aria-pressed=${chat} title=${chat ? "Hide the chat" : "Show the chat"} aria-label=${chat ? "Hide the chat" : "Show the chat"}>
+			${icons.panel}
 		</button>
-		<button class="icon" onClick=${flip} title=${dark ? "Switch to light" : "Switch to dark"} aria-label=${dark ? "Switch to light" : "Switch to dark"}>
-			${dark ? sun : moon}
+		<button class="btn quiet square" onClick=${keys} title="Keys (?)" aria-label="Keys">${icons.keys}</button>
+		<button class="btn quiet square" onClick=${flip} title=${dark ? "Switch to light" : "Switch to dark"} aria-label=${dark ? "Switch to light" : "Switch to dark"}>
+			${dark ? icons.sun : icons.moon}
 		</button>
 	</header>`;
 }
 
-const panel = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></svg>`;
-const sun = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>`;
-const moon = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>`;
 
 function Banner({ link }: { link: State["link"] }) {
 	if (link === "open") return null;
@@ -364,10 +455,12 @@ function Ask({ d, send }: { d: Dialog; send: Send }) {
 						return html`<li value=${st.n} class=${m || "open"}>
 							<div class="step-text md" dangerouslySetInnerHTML=${{ __html: mdStep(st.text) }}></div>
 							<div class="marks" role="group" aria-label=${`step ${st.n}`}>
-								${(["pass", "fail", "skip"] as Mark[]).map(
-									(k) =>
-										html`<button class=${`mark-btn ${k}${m === k ? " on" : m ? " off" : ""}`} aria-pressed=${m === k} title=${m === k ? "Press again to clear" : ""} onClick=${() => set(i, m === k ? "" : k)}>${k}</button>`,
-								)}
+								<span class="seg">
+									${(["pass", "fail", "skip"] as Mark[]).map(
+										(k) =>
+											html`<button class=${`mark-btn ${k}${m === k ? " on" : ""}`} aria-pressed=${m === k} title=${m === k ? "Press again to clear" : ""} onClick=${() => set(i, m === k ? "" : k)}>${k === "pass" ? icons.check : k === "fail" ? icons.x : icons.skip}${k}</button>`,
+									)}
+								</span>
 								${st.verified && html`<span class=${`state ${st.verified.toLowerCase().replace(" ", "-")}`}>verify-pr: ${st.verified.toLowerCase()}</span>`}
 							</div>
 						</li>`;
@@ -405,5 +498,22 @@ function ToastView({ t, dispatch }: { t: State["toasts"][number]; dispatch: (e: 
 	}, []);
 	return html`<div class=${`toast ${t.level}`} title=${t.full ?? ""} onClick=${() => dispatch({ t: "dismiss", id: t.id })}>${t.text}</div>`;
 }
+
+// A code block's copy button comes in markdown's HTML, with no handler
+// of its own (md.ts), so one listener serves them all.
+document.addEventListener("click", async (e) => {
+	const button = (e.target as Element | null)?.closest?.(".code-block > .copy");
+	if (!(button instanceof HTMLButtonElement)) return;
+	const code = button.parentElement?.querySelector("pre code");
+	const ok = await copyText(code?.textContent ?? "");
+	const said = button.querySelector(".copied");
+	button.classList.toggle("copied", ok);
+	button.classList.toggle("failed", !ok);
+	if (said) said.textContent = ok ? "Copied" : "Copy failed";
+	setTimeout(() => {
+		button.classList.remove("copied", "failed");
+		if (said) said.textContent = "";
+	}, copiedMs);
+});
 
 render(html`<${App} />`, document.getElementById("app")!);

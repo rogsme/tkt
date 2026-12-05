@@ -8,33 +8,63 @@ import type { Board } from "../mirror.ts";
 import { ago, type ChoresResult, type PresetsResult, since, type SuggestResult } from "../model.ts";
 import { local, type StatsResult } from "../report.ts";
 import { anyModel, type Mode, startLine, suggestLine } from "./acts.ts";
-import { Failure, type Go, Loading, Md, RunButton } from "./bits.ts";
+import { CopyButton, Failure, type Go, Loading, Md, RunButton } from "./bits.ts";
+import { Marks } from "./left.ts";
 import { useQuery } from "./query.ts";
-import { html, useState } from "./vendor/preact.js";
+import { html, useEffect, useRef, useState } from "./vendor/preact.js";
 
-/** BoardView lays the tickets out in the /board columns. */
+/** BoardView lays the tickets out in the /board columns. Each column is
+ * as tall as its cards, and the row scrolls sideways when the columns do
+ * not fit, with a fade at the edge that says more lies past it. */
 export function BoardView({ board, g, now }: { board?: Board; g: Go; now: number }) {
+	// more says columns lie past the right edge, so the fade shows only then.
+	const wrap = useRef<HTMLDivElement | null>(null);
+	const [more, setMore] = useState(false);
+	const measure = () => {
+		const el = wrap.current;
+		if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+	};
+	useEffect(() => {
+		const el = wrap.current;
+		if (!el) return;
+		measure();
+		const seen = new ResizeObserver(measure);
+		seen.observe(el);
+		return () => seen.disconnect();
+	}, [!!board]);
 	if (!board) return html`<${Loading} />`;
 	const needs = new Set(board.items.map((a) => a.ticket));
 	const cols = boardColumns(board.rows, now).filter((c) => c.cells.length > 0 || ["Needs you", "Building", "Review", "Ready"].includes(c.title));
 	return html`<div class="view">
 		<h2>Board</h2>
 		${board.rows.length === 0 ? html`<p class="muted">No tickets yet. <a href="#start">Start one</a>, or say "start ACM-123" in the chat.</p>` : html`<p class="muted">Pick a ticket for its plan, pull request, diff and screen.</p>`}
-		<div class="columns">
-			${cols.map(
-				(c) => html`<div class="column">
-					<h3>${c.title} <span class="count">${c.cells.length}</span></h3>
-					${c.cells.map((cell) => {
-						const r = board.rows.find((x) => x.ticket === cell.ticket);
-						return html`<button class=${`cell${needs.has(cell.ticket) ? " need" : ""}`} onClick=${() => g.go({ ticket: cell.ticket, tab: "message" })}>
-							<span class="id">${cell.ticket}</span>
-							<span class="muted small">${since(r?.phase_since ?? "", now)}</span>
-							${r?.title && html`<span class="title">${r.title}</span>`}
-							${r?.phase === "blocked" && html`<span class="why small">${r.hold ? "on hold" : r.blocked_reason || "Status: BLOCKED"}</span>`}
-						</button>`;
-					})}
-				</div>`,
-			)}
+		<div class=${`columns-wrap${more ? " more" : ""}`}>
+			<div class="columns" ref=${wrap} onScroll=${measure}>
+				${cols.map(
+					(c) => html`<section class=${`column ${c.title.toLowerCase().replace(/\s+/g, "-")}`} aria-label=${c.title}>
+						<h3>${c.title} <span class=${c.title === "Needs you" && c.cells.length > 0 ? "count warn" : "count"}>${c.cells.length}</span></h3>
+						${c.cells.length === 0 && html`<p class="empty">None</p>`}
+						${c.cells.map((cell) => {
+							const r = board.rows.find((x) => x.ticket === cell.ticket);
+							const agent = !r?.agent ? "none" : (r.agent.background ?? 0) > 0 ? "waiting" : r.agent.status;
+							return html`<button class=${`cell${needs.has(cell.ticket) ? " need" : ""}`} onClick=${() => g.go({ ticket: cell.ticket, tab: "message" })}>
+								<span class="cell-top">
+									<span class=${`agent ${agent}`} title=${`agent: ${agent}`}></span>
+									<span class="id">${cell.ticket}</span>
+									${r && html`<${Marks} r=${r} />`}
+								</span>
+								${r?.title && html`<span class="title">${r.title}</span>`}
+								${r?.phase === "blocked" && html`<span class="why small">${r.hold ? "on hold" : r.blocked_reason || "Status: BLOCKED"}</span>`}
+								<span class="cell-foot dim small">
+									${r?.pr && html`#${r.pr.number}${r.checks && html`<span class=${`dot ${r.checks.failing.length > 0 || r.checks.state === "failure" ? "bad" : r.checks.pending > 0 || r.checks.state === "pending" ? "warn" : "ok"}`}></span>`}`}
+									<span class="spacer"></span>
+									<span title="time in this phase">${since(r?.phase_since ?? "", now)}</span>
+								</span>
+							</button>`;
+						})}
+					</section>`,
+				)}
+			</div>
 		</div>
 	</div>`;
 }
@@ -44,6 +74,7 @@ export function BoardView({ board, g, now }: { board?: Board; g: Go; now: number
 function Line({ line, g, label, onSent, danger }: { line: string; g: Go; label: string; onSent?: () => void; danger?: boolean }) {
 	return html`<div class="line-out">
 		<code>${line || " "}</code>
+		<${CopyButton} text=${line} label="Copy the line" />
 		<${RunButton} g=${g} cmd=${line} cls=${danger ? "btn danger" : "btn"} title="" onSent=${onSent}>${label}<//>
 	</div>`;
 }
@@ -81,9 +112,11 @@ export function StartView({ g }: { g: Go }) {
 		<label>Tickets <input value=${ids} placeholder="ACM-12 ACM-13, or ACM-12 to ACM-15" onInput=${(e: InputEvent) => setIds((e.target as HTMLInputElement).value)} /></label>
 		<fieldset>
 			<legend>How</legend>
+			<div class="modes">
 			${modes.map(
 				(m) => html`<label class=${m.mode === "yolo" ? "radio yolo" : "radio"}><input type="radio" name="mode" checked=${mode === m.mode} onChange=${() => setMode(m.mode)} /> <span><b>${m.label}</b><span class="muted small">${m.text}</span></span></label>`,
 			)}
+			</div>
 		</fieldset>
 		${yolo && html`<p class="danger-box"><b>Nobody watches a yolo run.</b> Agents approve the plan, review, verify and merge, and no person checks anything before it merges. It runs only where workflow.md turns on Autonomous runs, Agent verification and Plan review, and the chat asks once more before it starts.</p>`}
 		<label>Preset <${PresetSelect} g=${g} value=${as} onChange=${setAs} none=${(r: PresetsResult) => (r.presets.length > 1 ? "the chat asks" : `the default, ${r.presets[0]?.name}`)} /></label>

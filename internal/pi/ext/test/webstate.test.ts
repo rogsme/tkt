@@ -66,7 +66,7 @@ test("completions offer the commands a line starts to name", () => {
 });
 
 test("a new item on the board gets a toast once, and the title counts what needs you", () => {
-	const item = (ticket: string, key: string): Attention => ({ key, ticket, kind: "plan", title: "plan ready", text: `${ticket}: the plan is ready.`, byAuto: false });
+	const item = (ticket: string, key: string): Attention => ({ key, ticket, kind: "plan", title: "plan ready", text: `${ticket}: the plan is ready.`, web: "The plan is ready.", byAuto: false });
 	const board = (items: Attention[]): Board => ({ rows: [], items, jobs: {}, incidents: [] });
 	let s = apply(initial, { t: "hello", repo: "app", theme: "", busy: false, items: [], live: [], dialogs: [], commands: [], board: board([item("ACM-12", "a")]) });
 	assert.deepEqual(s.toasts, []);

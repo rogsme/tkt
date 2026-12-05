@@ -345,7 +345,8 @@ export class Hub {
 		if (!this.jobs.inFlight(job.ticket)) this.labels.delete(job.ticket);
 		if (!env.ok && env.error && !job.quiet) {
 			const text = `${job.ticket}: ${job.label} failed: ${reasonOf(env)}`;
-			this.failed.push({ item: { key: `failed|${job.ticket}|${Date.now()}`, ticket: job.ticket, kind: "failed", title: `${job.label} failed`, text, byAuto: false }, at: Date.now() });
+			const web = `${job.label.charAt(0).toUpperCase()}${job.label.slice(1)} failed: ${reasonOf(env)}`;
+			this.failed.push({ item: { key: `failed|${job.ticket}|${Date.now()}`, ticket: job.ticket, kind: "failed", title: `${job.label} failed`, text, web, byAuto: false }, at: Date.now() });
 		}
 		const done = doneText(job, env);
 		if (done) notify(this.ctx, done);
@@ -398,7 +399,7 @@ export class Hub {
 		};
 		const recordFail = (why: string) => {
 			const text = `${ticket}: tkt auto failed: ${why}`;
-			this.failed.push({ item: { key: `failed|${ticket}|${Date.now()}`, ticket, kind: "failed", title: "auto failed", text, byAuto: false }, at: Date.now() });
+			this.failed.push({ item: { key: `failed|${ticket}|${Date.now()}`, ticket, kind: "failed", title: "auto failed", text, web: `tkt auto failed: ${why}`, byAuto: false }, at: Date.now() });
 			notify(this.ctx, text, "error");
 			this.update();
 		};

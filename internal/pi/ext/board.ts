@@ -314,6 +314,13 @@ export function grid(cols: ReturnType<typeof boardColumns>, width: number, selec
 	return out.map((l) => l.trimEnd());
 }
 
+/** BoardKey is what a board key does to the selected ticket. */
+export type BoardKey = "peek" | "check" | "approve" | "next" | "auto" | "done" | "inbox";
+
+/** boardKeys are the board's keys, the same in the terminal's /board and
+ * on the web page. */
+export const boardKeys: Record<string, BoardKey> = { p: "peek", c: "check", a: "approve", n: "next", o: "auto", d: "done", i: "inbox" };
+
 /** order lists the tickets in board order, for moving the selection. */
 export function order(cols: ReturnType<typeof boardColumns>): string[] {
 	return cols.flatMap((c) => c.cells.map((x) => x.ticket));
