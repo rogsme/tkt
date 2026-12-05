@@ -11,20 +11,35 @@ import { anyModel, type Mode, startLine, suggestLine } from "./acts.ts";
 import { CopyButton, Failure, type Go, Loading, Md, RunButton } from "./bits.ts";
 import { Marks } from "./left.ts";
 import { useQuery } from "./query.ts";
-import { html, useState } from "./vendor/preact.js";
+import { html, useEffect, useRef, useState } from "./vendor/preact.js";
 
 /** BoardView lays the tickets out in the /board columns. Each column is
  * as tall as its cards, and the row scrolls sideways when the columns do
  * not fit, with a fade at the edge that says more lies past it. */
 export function BoardView({ board, g, now }: { board?: Board; g: Go; now: number }) {
+	// more says columns lie past the right edge, so the fade shows only then.
+	const wrap = useRef<HTMLDivElement | null>(null);
+	const [more, setMore] = useState(false);
+	const measure = () => {
+		const el = wrap.current;
+		if (el) setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+	};
+	useEffect(() => {
+		const el = wrap.current;
+		if (!el) return;
+		measure();
+		const seen = new ResizeObserver(measure);
+		seen.observe(el);
+		return () => seen.disconnect();
+	}, [!!board]);
 	if (!board) return html`<${Loading} />`;
 	const needs = new Set(board.items.map((a) => a.ticket));
 	const cols = boardColumns(board.rows, now).filter((c) => c.cells.length > 0 || ["Needs you", "Building", "Review", "Ready"].includes(c.title));
 	return html`<div class="view">
 		<h2>Board</h2>
 		${board.rows.length === 0 ? html`<p class="muted">No tickets yet. <a href="#start">Start one</a>, or say "start ACM-123" in the chat.</p>` : html`<p class="muted">Pick a ticket for its plan, pull request, diff and screen.</p>`}
-		<div class="columns-wrap">
-			<div class="columns">
+		<div class=${`columns-wrap${more ? " more" : ""}`}>
+			<div class="columns" ref=${wrap} onScroll=${measure}>
 				${cols.map(
 					(c) => html`<section class=${`column ${c.title.toLowerCase().replace(/\s+/g, "-")}`} aria-label=${c.title}>
 						<h3>${c.title} <span class=${c.title === "Needs you" && c.cells.length > 0 ? "count warn" : "count"}>${c.cells.length}</span></h3>
@@ -37,12 +52,14 @@ export function BoardView({ board, g, now }: { board?: Board; g: Go; now: number
 									<span class=${`agent ${agent}`} title=${`agent: ${agent}`}></span>
 									<span class="id">${cell.ticket}</span>
 									${r && html`<${Marks} r=${r} />`}
-									<span class="spacer"></span>
-									<span class="dim small">${since(r?.phase_since ?? "", now)}</span>
 								</span>
 								${r?.title && html`<span class="title">${r.title}</span>`}
 								${r?.phase === "blocked" && html`<span class="why small">${r.hold ? "on hold" : r.blocked_reason || "Status: BLOCKED"}</span>`}
-								${r?.pr && html`<span class="cell-foot dim small">#${r.pr.number}${r.checks && html`<span class=${`dot ${r.checks.failing.length > 0 || r.checks.state === "failure" ? "bad" : r.checks.pending > 0 || r.checks.state === "pending" ? "warn" : "ok"}`}></span>`}</span>`}
+								<span class="cell-foot dim small">
+									${r?.pr && html`#${r.pr.number}${r.checks && html`<span class=${`dot ${r.checks.failing.length > 0 || r.checks.state === "failure" ? "bad" : r.checks.pending > 0 || r.checks.state === "pending" ? "warn" : "ok"}`}></span>`}`}
+									<span class="spacer"></span>
+									<span title="time in this phase">${since(r?.phase_since ?? "", now)}</span>
+								</span>
 							</button>`;
 						})}
 					</section>`,
