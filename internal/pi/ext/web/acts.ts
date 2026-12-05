@@ -4,8 +4,9 @@
 // at run time but the extension's pure modules, so node --test covers it.
 
 import { type Attention, choicesOf } from "../attention.ts";
-import { queueStopped } from "../board.ts";
+import { boardKeys, phaseLabel, queueStopped } from "../board.ts";
 import { accepted, autoMode, findings, resumeAuto, type Row } from "../model.ts";
+import type { Command } from "../mirror.ts";
 
 /** Act is one button: cmd is the slash command it sends, tab the ticket's
  * tab it opens, and reply opens a box for what to tell the ticket's agent,
@@ -279,4 +280,121 @@ export function hashOf(n: Nav): string {
 	if ("view" in n) return `#${n.view}`;
 	if ("ticket" in n) return `#${encodeURIComponent(n.ticket).replaceAll("%2F", "/")}/${n.tab}`;
 	return "#";
+}
+
+/** keyCmd is the slash command a board key sends for a ticket, the one
+ * its button sends, or nothing when the key does not fit the ticket's
+ * state: a stray key never asks tkt for what it would refuse. i, the
+ * inbox, is the page's own (it moves to the inbox) and sends nothing. */
+export function keyCmd(key: string, r: Row | undefined): string | undefined {
+	const k = boardKeys[key];
+	if (!k || !r) return undefined;
+	const id = r.ticket;
+	const merged = r.phase === "merged" || r.phase === "closed";
+	switch (k) {
+		case "peek":
+			return r.agent ? `/peek ${id}` : undefined;
+		case "check":
+			return r.phase === "ready_for_human" || r.phase === "ready_to_merge" ? `/check ${id}` : undefined;
+		case "approve":
+			return r.phase === "awaiting_approval" && !r.chore ? `/approve ${id}` : undefined;
+		case "next":
+			return !merged && r.next?.kind === "command" ? `/next ${id}` : undefined;
+		case "auto":
+			return ticketSwitches(r).find((s) => s.key === "auto")?.cmd;
+		case "done":
+			return merged ? `/done ${id}` : undefined;
+	}
+	return undefined;
+}
+
+/** webKeys are the page's keys, for its keys panel and the README. */
+export const webKeys: { keys: string; what: string }[] = [
+	{ keys: "Ctrl+K", what: "find a ticket, an action, a command or a view" },
+	{ keys: "j  k", what: "the next or the previous ticket in the list" },
+	{ keys: "1 to 6", what: "a ticket's tab" },
+	{ keys: "[  ]", what: "the previous or the next tab" },
+	{ keys: "p c a n o d", what: "peek, check, approve, next, auto on or off, done: what the ticket's buttons send" },
+	{ keys: "i", what: "the first item that needs you" },
+	{ keys: "t", what: "tell the ticket's agent something" },
+	{ keys: "g b  g s", what: "the board, the Start form" },
+	{ keys: "/", what: "type a command in the chat" },
+	{ keys: "?", what: "these keys" },
+];
+
+/** ticketOrder is the left column's order: what needs you first, then by
+ * id. j and k move through it. */
+export function ticketOrder(rows: Row[], items: Attention[]): Row[] {
+	const needs = new Set(items.map((a) => a.ticket));
+	return [...rows].sort((a, b) => Number(needs.has(b.ticket)) - Number(needs.has(a.ticket)) || a.ticket.localeCompare(b.ticket, undefined, { numeric: true }));
+}
+
+/** PaletteRow is one row of the Ctrl+K palette: cmd is the slash command
+ * it sends, nav where it goes, and fill the start of a line it puts in the
+ * box, for a command that takes words after it. */
+export interface PaletteRow {
+	group: "This ticket" | "Tickets" | "Views" | "Commands";
+	label: string;
+	detail?: string;
+	cmd?: string;
+	nav?: Nav;
+	fill?: string;
+}
+
+const viewRows: { label: string; nav: Nav }[] = [
+	{ label: "Board", nav: { board: true } },
+	{ label: "Start tickets", nav: { view: "start" } },
+	{ label: "Suggest tickets", nav: { view: "suggest" } },
+	{ label: "Chores", nav: { view: "chores" } },
+	{ label: "Stats", nav: { view: "stats" } },
+	{ label: "Version", nav: { view: "version" } },
+];
+
+/** paletteRows are what the palette offers: the open ticket's acts, as
+ * its buttons send them, then every ticket, the views, and the chat's
+ * commands. */
+export function paletteRows(p: { row?: Row; items: Attention[]; rows: Row[]; commands: Command[] }): PaletteRow[] {
+	const out: PaletteRow[] = [];
+	const r = p.row;
+	if (r) {
+		const seen = new Set<string>();
+		const add = (x: PaletteRow) => {
+			const key = x.cmd ?? JSON.stringify(x.nav);
+			if (seen.has(key)) return;
+			seen.add(key);
+			out.push(x);
+		};
+		for (const a of p.items.filter((a) => a.ticket === r.ticket)) {
+			for (const x of cardActs(a, r)) {
+				if (x.cmd) add({ group: "This ticket", label: x.label, detail: x.description, cmd: x.cmd });
+				else if (x.tab) add({ group: "This ticket", label: x.label, detail: r.ticket, nav: { ticket: r.ticket, tab: x.tab } });
+			}
+		}
+		for (const x of ticketActs(r)) if (x.cmd) add({ group: "This ticket", label: x.label, detail: x.description, cmd: x.cmd });
+		for (const sw of ticketSwitches(r)) add({ group: "This ticket", label: `${sw.label}: turn ${sw.on ? "off" : "on"}`, detail: `now ${sw.note}`, cmd: sw.cmd });
+		for (const x of moreActs(r)) if (x.cmd && !x.why) add({ group: "This ticket", label: x.label, detail: x.description, cmd: x.cmd });
+		for (const t of tabs) add({ group: "This ticket", label: `${t.label} tab`, detail: r.ticket, nav: { ticket: r.ticket, tab: t.tab } });
+	}
+	for (const t of ticketOrder(p.rows, p.items)) out.push({ group: "Tickets", label: t.title ? `${t.ticket} ${t.title}` : t.ticket, detail: phaseLabel(t.phase, t.chore), nav: { ticket: t.ticket, tab: "message" } });
+	for (const v of viewRows) out.push({ group: "Views", label: v.label, nav: v.nav });
+	for (const c of p.commands) out.push({ group: "Commands", label: `/${c.name}`, detail: c.description, fill: `/${c.name} ` });
+	return out;
+}
+
+/** paletteMatch keeps the rows that hold every word of the query, in
+ * their label or their detail, and puts the ones whose label holds them
+ * first, then those whose label starts with the first word; each keeps its
+ * group's order otherwise. */
+export function paletteMatch(rows: PaletteRow[], query: string): PaletteRow[] {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return rows;
+	const scored: { r: PaletteRow; score: number; i: number }[] = [];
+	rows.forEach((r, i) => {
+		const label = r.label.toLowerCase();
+		const all = `${label} ${(r.detail ?? "").toLowerCase()}`;
+		if (!words.every((w) => all.includes(w))) return;
+		const score = (words.every((w) => label.includes(w)) ? 2 : 0) + (label.startsWith(words[0]) || label.includes(` ${words[0]}`) ? 1 : 0);
+		scored.push({ r, score, i });
+	});
+	return scored.sort((a, b) => b.score - a.score || a.i - b.i).map((x) => x.r);
 }

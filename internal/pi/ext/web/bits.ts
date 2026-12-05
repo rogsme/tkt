@@ -40,7 +40,7 @@ export function ActButtons({ acts, ticket, g, small = false, max = 0 }: { acts: 
 			${shown.map((a) => {
 				const cls = a.risky ? "btn quiet risky" : a.main ? "btn" : a.ghost ? "btn ghost" : "btn quiet";
 				if (a.cmd) return html`<${RunButton} g=${g} cmd=${a.cmd} cls=${cls} title=${a.description}>${a.label}<//>`;
-				return html`<button class=${cls} title=${a.description ?? ""} onClick=${() => pick(a)}>${a.label}</button>`;
+				return html`<button class=${cls} title=${a.description ?? ""} data-reply=${a.reply ? "" : undefined} onClick=${() => pick(a)}>${a.label}</button>`;
 			})}
 			${rest.length > 0 && html`<${More} acts=${rest} onPick=${pick} small=${small} />`}
 		</div>

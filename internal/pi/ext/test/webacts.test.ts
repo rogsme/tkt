@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { attentionOf, unblockedOf } from "../attention.ts";
-import { anyModel, cardActs, hashOf, moreActs, navOf, queueActs, sendLine, startLine, suggestLine, tabBadge, ticketActs, ticketSwitches } from "../web/acts.ts";
+import { anyModel, cardActs, hashOf, keyCmd, moreActs, navOf, paletteMatch, paletteRows, queueActs, sendLine, startLine, suggestLine, tabBadge, ticketActs, ticketOrder, ticketSwitches } from "../web/acts.ts";
 import { row } from "./fixtures.ts";
 
 test("each answer /inbox offers is a button that sends the slash command you could type", () => {
@@ -156,4 +156,56 @@ test("the merge queue offers Skip only on a front that waits on you with others 
 	assert.deepEqual(queueActs(held, true, 0).map((a) => a.cmd), ["/queue cancel ACM-9"]);
 	assert.deepEqual(queueActs(row({ ticket: "ACM-9", phase: "needs_fix", merge }), true, 2).map((a) => a.cmd), ["/queue cancel ACM-9"]);
 	assert.deepEqual(queueActs(row({ ticket: "ACM-3", phase: "merging", merge: { ...merge, place: 2 } }), false, 1).map((a) => a.cmd), ["/queue cancel ACM-3"]);
+});
+
+test("a board key sends what the ticket's button sends, and nothing its state refuses", () => {
+	const cmd = (key: string, over: Parameters<typeof row>[0]) => keyCmd(key, row(over));
+	assert.equal(cmd("a", { phase: "awaiting_approval" }), "/approve ACM-12");
+	assert.equal(cmd("a", { phase: "building" }), undefined);
+	assert.equal(cmd("c", { phase: "ready_for_human" }), "/check ACM-12");
+	assert.equal(cmd("c", { phase: "ready_to_merge" }), "/check ACM-12");
+	assert.equal(cmd("c", { phase: "reviewing" }), undefined);
+	assert.equal(cmd("p", {}), "/peek ACM-12");
+	assert.equal(cmd("p", { agent: null }), undefined);
+	assert.equal(cmd("n", { next: { kind: "command", reason: "findings", argv: [], text: "tkt run ACM-12 address" } }), "/next ACM-12");
+	assert.equal(cmd("n", {}), undefined);
+	assert.equal(cmd("o", {}), "/auto ACM-12 on");
+	assert.equal(cmd("o", { auto: { wanted: true, approve_plan: false, running: true, rounds: 0, stop: "", waiting: "", paused: "round_limit", why: "" } }), "/auto ACM-12 off");
+	assert.equal(cmd("o", { ticket: "chore-deps-1", chore: "deps" }), undefined);
+	// done removes only what merged or closed; on a live ticket d does nothing.
+	assert.equal(cmd("d", { phase: "merged" }), "/done ACM-12");
+	assert.equal(cmd("d", { phase: "needs_fix" }), undefined);
+	assert.equal(cmd("i", {}), undefined);
+	assert.equal(cmd("x", {}), undefined);
+	assert.equal(keyCmd("a", undefined), undefined);
+});
+
+test("the list puts what needs you first, then goes by id", () => {
+	const rows = [row({ ticket: "ACM-10" }), row({ ticket: "ACM-9" }), row({ ticket: "ACM-12" })];
+	const items = [{ key: "k", ticket: "ACM-12", kind: "plan" as const, title: "plan ready", text: "", web: "", byAuto: false }];
+	assert.deepEqual(ticketOrder(rows, items).map((r) => r.ticket), ["ACM-12", "ACM-9", "ACM-10"]);
+});
+
+test("the palette offers the ticket's acts as its buttons send them, then the rest", () => {
+	const r = row({ phase: "awaiting_approval", title: "Export reports", behind: 0 });
+	const items = [{ key: "k", ticket: "ACM-12", kind: "plan" as const, title: "plan ready", text: "", web: "", byAuto: false }];
+	const rows = paletteRows({ row: r, items, rows: [r, row({ ticket: "ACM-13", title: "Rename teams" })], commands: [{ name: "sync", description: "Merge the base into a ticket's branch" }] });
+	const mine = rows.filter((x) => x.group === "This ticket");
+	// Each command shows once, though the card and the header both offer it.
+	assert.equal(mine.filter((x) => x.cmd === "/approve ACM-12").length, 1);
+	assert.ok(mine.some((x) => x.cmd === "/auto ACM-12 on" && x.label === "Auto: turn on"));
+	assert.ok(mine.some((x) => x.cmd === "/drop ACM-12"));
+	// An act that does nothing now, such as a sync when up to date, is left out.
+	assert.ok(!mine.some((x) => x.cmd === "/sync ACM-12"));
+	assert.deepEqual(rows.filter((x) => x.group === "Tickets").map((x) => x.label), ["ACM-12 Export reports", "ACM-13 Rename teams"]);
+	assert.deepEqual(rows.find((x) => x.group === "Commands"), { group: "Commands", label: "/sync", detail: "Merge the base into a ticket's branch", fill: "/sync " });
+	assert.ok(!paletteRows({ items: [], rows: [r], commands: [] }).some((x) => x.group === "This ticket"));
+
+	const labels = (q: string) => paletteMatch(rows, q).map((x) => x.label);
+	assert.deepEqual(labels("rename"), ["ACM-13 Rename teams"]);
+	assert.equal(labels("acm-13 ren")[0], "ACM-13 Rename teams");
+	assert.equal(labels("sync")[0], "/sync");
+	assert.equal(labels("stats")[0], "Stats");
+	assert.deepEqual(labels("nothing like it"), []);
+	assert.equal(paletteMatch(rows, "  ").length, rows.length);
 });

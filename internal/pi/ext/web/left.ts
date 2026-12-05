@@ -7,7 +7,7 @@ import type { Attention } from "../attention.ts";
 import { pushWaitText, queueOf, queueState, queueStopped, watchStage } from "../board.ts";
 import { autoMode, type Row, since } from "../model.ts";
 import type { Board } from "../mirror.ts";
-import { cardActs, type Nav, queueActs } from "./acts.ts";
+import { cardActs, type Nav, queueActs, ticketOrder } from "./acts.ts";
 import { ActButtons, type Go, icons, Phase, RunButton, Skeleton, useStored } from "./bits.ts";
 import { html, useState } from "./vendor/preact.js";
 
@@ -19,7 +19,7 @@ export function Left({ board, nav, g, now }: { board?: Board; nav: Nav; g: Go; n
 	const [all, setAll] = useState(false);
 	if (!board) return html`<div class="left-in"><${Skeleton} label="Reading the board" /></div>`;
 	const needs = new Set(board.items.map((a) => a.ticket));
-	const rows = [...board.rows].sort((a, b) => Number(needs.has(b.ticket)) - Number(needs.has(a.ticket)) || a.ticket.localeCompare(b.ticket, undefined, { numeric: true }));
+	const rows = ticketOrder(board.rows, board.items);
 	const selected = "ticket" in nav ? nav.ticket : "";
 	const items = all ? board.items : board.items.slice(0, shown);
 	return html`<div class="left-in">
