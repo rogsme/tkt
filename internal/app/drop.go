@@ -17,7 +17,6 @@ import (
 	"gitlab.com/rogs/tkt/internal/harness"
 	"gitlab.com/rogs/tkt/internal/herdr"
 	"gitlab.com/rogs/tkt/internal/history"
-	"gitlab.com/rogs/tkt/internal/lock"
 	"gitlab.com/rogs/tkt/internal/runner"
 )
 
@@ -302,14 +301,10 @@ func (a *App) Drop(ctx context.Context, o DropOpts) (*DropResult, error) {
 			return nil, herdrErr(err)
 		}
 	}
-	if running && !c.Dry {
-		// The loop sees the stop at its next look; one that sleeps until
-		// then ends anyway once it finds the worktree gone.
-		l, err := lock.Wait(c.Ctx, c.Repo.Common, id+".auto", c.Cfg.Auto.Poll+5*time.Second)
-		switch {
-		case err == nil:
-			l.Close()
-		case errors.Is(err, lock.ErrHeld):
+	if (running || c.autoRunning(id)) && !c.Dry {
+		// Signal the loop so it wakes out of a sleep or agent wait instead
+		// of holding the ticket's auto lock after the worktree is gone.
+		if !c.stopAutoLoop(id, c.Cfg.Auto.Poll+5*time.Second) {
 			a.UI.Warn("%s: the tkt auto loop has not stopped yet; it ends when it finds the worktree gone", id)
 		}
 	}

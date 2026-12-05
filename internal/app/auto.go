@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"gitlab.com/rogs/tkt/internal/apperr"
@@ -753,6 +754,11 @@ func (a *App) auto(ctx context.Context, o AutoOpts, carry autoCarry, self string
 			if ts.st["merge_by"] == mergeByAutonomous {
 				c.dropOrder(ts, id, MergeCancelled)
 			}
+		} else if c.autoRunning(id) && !c.stopAutoLoop(id, 5*time.Second) {
+			// A loop with no worktree, such as one waiting for a slot or left
+			// behind after a drop, has no state file to read the stop from.
+			return nil, apperr.New(apperr.AutoRunning, "%s's tkt auto loop did not stop within 5 seconds", id).
+				WithHint("tkt auto %s --stop tries again", id)
 		}
 		return res, nil
 	}
@@ -772,6 +778,9 @@ func (a *App) auto(ctx context.Context, o AutoOpts, carry autoCarry, self string
 		return nil, err
 	}
 	c.locks = append(c.locks, f)
+	if !o.Once {
+		_ = lock.Mark(f, strconv.Itoa(os.Getpid()))
+	}
 	// A yolo ticket stays one when its loop starts again without --yolo,
 	// as after a pause you answered, until tkt auto --stop.
 	yolo := o.Yolo || ts != nil && ts.st["yolo"] != ""
@@ -815,6 +824,10 @@ func (a *App) auto(ctx context.Context, o AutoOpts, carry autoCarry, self string
 	if err != nil {
 		if c.Ctx.Err() != nil {
 			return nil, c.Ctx.Err()
+		}
+		var rs errRestart
+		if o.Notify && !o.Once && !errors.As(err, &rs) {
+			c.notify(id, notice{"auto failed", apperr.As(err).Msg, "request"})
 		}
 		return nil, err
 	}
@@ -1227,6 +1240,24 @@ func (w *ctxWorld) unqueue() {
 		os.Remove(w.queued)
 		w.queued = ""
 	}
+}
+
+// stopAutoLoop signals the running tkt auto loop for id with SIGTERM and waits
+// until it releases its lock. A loop that recorded no pid, such as one from an
+// older tkt, gets fallback instead. It reports whether the lock is free.
+func (c *Ctx) stopAutoLoop(id string, fallback time.Duration) bool {
+	wait := fallback
+	if pid := atoi(lock.Holder(c.Repo.Common, id+".auto")); pid > 0 && pid != os.Getpid() {
+		if err := syscall.Kill(pid, syscall.SIGTERM); err == nil || errors.Is(err, syscall.ESRCH) {
+			wait = 10 * time.Second
+		}
+	}
+	l, err := lock.Wait(c.Ctx, c.Repo.Common, id+".auto", wait)
+	if err == nil {
+		l.Close()
+		return true
+	}
+	return !errors.Is(err, lock.ErrHeld)
 }
 
 // memoryNow reads the memory back from the state file, so a write of other

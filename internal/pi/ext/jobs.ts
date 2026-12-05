@@ -18,6 +18,95 @@ export interface Job {
 
 export type Runner = (args: string[], signal: AbortSignal) => Promise<Envelope>;
 
+/** StartMode is how a ticket starts: manual drives nothing; auto, the default,
+ * has tkt auto take over once you approve the plan; auto-plan also approves the
+ * plan; yolo also merges, with nobody watching. */
+export type StartMode = "manual" | "auto" | "auto-plan" | "yolo";
+
+/** reasonOf says why tkt refused, with its hint when the message omits it. */
+export function reasonOf(env: Envelope): string {
+	const e = env.error;
+	if (!e) return "tkt failed.";
+	const hint = e.hint && !e.message.includes(e.hint) ? ` Next: ${e.hint}.` : "";
+	return `${e.message.replace(/[.\s]+$/, "")}.${hint}`;
+}
+
+/** autoArgs builds the tkt auto command line for a mode and optional preset. */
+export function autoArgs(ticket: string, approvePlan: boolean, as = "", yolo = false, extra: string[] = []): string[] {
+	const args = ["auto", ticket];
+	if (yolo) args.push("--yolo");
+	else if (approvePlan) args.push("--auto-plan");
+	if (as) args.push("--as", as);
+	args.push(...extra);
+	return args;
+}
+
+/** autoEnv strips the chat pane and tab from a detached tkt auto loop's
+ * environment, matching Go's autoEnv, while keeping HERDR_ENV and
+ * HERDR_WORKSPACE_ID so the loop opens tabs in the same workspace. */
+export function autoEnv(env: Record<string, string | undefined>): Record<string, string | undefined> {
+	const out: Record<string, string | undefined> = {};
+	for (const [k, v] of Object.entries(env)) {
+		if (k === "HERDR_PANE_ID" || k === "HERDR_TAB_ID") continue;
+		if (v !== undefined) out[k] = v;
+	}
+	return out;
+}
+
+/** autoFailure explains why a detached tkt auto --json process exited with an
+ * error, or undefined when it ended normally, was interrupted (as by tkt drop
+ * or tkt auto --stop), or reached a normal auto stop. */
+export function autoFailure(code: number | null, signal: string | null, stdout: string, stderr: string): string | undefined {
+	if (signal || code === 0) return undefined;
+	const trimmed = stdout.trim();
+	if (trimmed) {
+		try {
+			const env = JSON.parse(trimmed) as Envelope;
+			if (env.ok) return undefined;
+			if (env.error) {
+				if (env.error.code === "interrupted" || env.error.code === "auto_stopped") return undefined;
+				return reasonOf(env);
+			}
+		} catch {
+			// Fall through to plain text output.
+		}
+	}
+	const lines = (stderr || stdout)
+		.trim()
+		.split("\n")
+		.map((l) => l.trim())
+		.filter(Boolean)
+		.slice(-3)
+		.join(" ");
+	if (lines) return `${lines.replace(/[.\s]+$/, "")}.`;
+	return `tkt auto exited ${code ?? "unexpectedly"}.`;
+}
+
+/** startReply formats the answer to a start request from the tickets that
+ * queued and any that failed preflight. */
+export function startReply(ok: string[], refused: string[], mode: StartMode, as = ""): string {
+	if (ok.length === 0) return `Nothing started: ${refused.join(" ")}`;
+	const list = ok.join(", ");
+	const on = as ? ` on ${as}` : "";
+	let queued: string;
+	switch (mode) {
+		case "auto-plan":
+			queued = `Queued: ${list} starting${on} in auto-plan. tkt approves the plan and drives each ticket until it is reviewed clean; the board shows when one needs you.`;
+			break;
+		case "auto":
+			queued = `Queued: ${list} starting${on} in auto. The board shows each plan when it is ready; after you approve it, tkt drives the ticket until it is ready for human verification.`;
+			break;
+		case "yolo":
+			queued = `Queued: ${list} starting${on} in yolo. tkt carries each ticket to the merge with nobody watching; the board shows when one needs you, and the plan and pull request list the assumptions its agents made.`;
+			break;
+		default:
+			queued = `Queued: ${list} starting${on}, manual. The board shows each plan when it is ready, and you drive each step.`;
+			break;
+	}
+	if (refused.length === 0) return queued;
+	return `${queued}\nNot started: ${refused.join(" ")}`;
+}
+
 /** SyncResult is the part of tkt sync's result a notice needs. */
 interface SyncResult {
 	outcome: string;

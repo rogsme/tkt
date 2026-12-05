@@ -2,16 +2,19 @@
 // the jobs in flight, one watcher per manual ticket, and what needs you.
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, unlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, isViewportTUI, type TUI, VStack } from "@earendil-works/pi-tui";
 import { type Attention, attentionOf, sound, unblockedOf } from "./attention.ts";
 import { notify } from "./dialog.ts";
 import type { BoardState } from "./board.ts";
-import { doneText, Jobs, type Job } from "./jobs.ts";
+import { autoArgs, autoEnv, autoFailure, doneText, Jobs, type Job, reasonOf } from "./jobs.ts";
 import { type Incident, idOf, idsIn, incidentsOf, keyFromTracker, keyOf, type Envelope, type LsResult, type Row, rowsOf, type Unblocked, type UpdateResult, updateNotice } from "./model.ts";
 import { hud } from "./ui.ts";
+
+export { reasonOf } from "./jobs.ts";
 
 /** pollMs is how often the board reads tkt ls while nothing else wakes it. */
 const pollMs = 15_000;
@@ -61,6 +64,9 @@ export class Hub {
 	/** told is the last boardNote the model got. */
 	private told = "";
 	private failed: { item: Attention; at: number }[] = [];
+	/** starting tracks tickets whose detached tkt auto has not appeared on the
+	 * board or exited yet, so rapid starts do not race. */
+	private starting = new Set<string>();
 	private watchers = new Map<string, AbortController>();
 	private timers: ReturnType<typeof setInterval>[] = [];
 	private refreshing?: Promise<void>;
@@ -130,6 +136,7 @@ export class Hub {
 		for (const t of this.timers) clearInterval(t);
 		this.timers = [];
 		this.jobs.stop();
+		this.starting.clear();
 		for (const ac of this.watchers.values()) ac.abort();
 		this.watchers.clear();
 	}
@@ -222,6 +229,12 @@ export class Hub {
 		const rows = rowsOf(env);
 		if (!rows || this.stopped) return;
 		this.rows = rows;
+		for (const id of [...this.starting]) {
+			if (rows.some((r) => r.ticket === id)) {
+				this.starting.delete(id);
+				if (!this.jobs.inFlight(id)) this.labels.delete(id);
+			}
+		}
 		this.unblocked = (env.ok ? env.result?.unblocked : undefined) ?? [];
 		this.incidents = incidentsOf(env);
 		const w = env.ok ? env.result?.watch : undefined;
@@ -339,18 +352,94 @@ export class Hub {
 		void this.refresh();
 	}
 
+	/** isStarting reports whether a detached tkt auto launch is still starting
+	 * this ticket before it appears on the board. */
+	isStarting(ticket: string): boolean {
+		return this.starting.has(ticket);
+	}
+
 	/** startAuto starts a tkt auto loop that outlives this chat, so a ticket
-	 * in auto keeps moving after you close it. The loop notifies through
-	 * herdr when it pauses for you or ends; the board reads it from tkt ls. */
+	 * in auto keeps moving after you close it. Output goes to temp files
+	 * (never pipes, so closing the chat never hits SIGPIPE), and an exit with
+	 * an error while the chat is open surfaces on the board and in a notice. */
 	startAuto(ticket: string, approvePlan: boolean, as?: string, yolo = false): void {
-		const args = ["auto", ticket, "--notify"];
-		if (yolo) args.push("--yolo");
-		else if (approvePlan) args.push("--auto-plan");
-		if (as) args.push("--as", as);
-		const child = spawn(this.bin, args, { cwd: this.cwd, detached: true, stdio: "ignore" });
-		child.on("error", (err) => {
-			this.failed.push({ item: { key: `failed|${ticket}|${Date.now()}`, ticket, kind: "failed", title: "auto failed", text: `${ticket}: tkt auto did not start: ${err.message}`, byAuto: false }, at: Date.now() });
+		const args = autoArgs(ticket, approvePlan, as ?? "", yolo, ["--notify", "--json"]);
+		const safe = ticket.replace(/[^A-Za-z0-9._-]/g, "_");
+		const base = join(tmpdir(), `tkt-auto-${safe}-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+		const outPath = `${base}.out`;
+		const errPath = `${base}.err`;
+		let outFd: number | undefined;
+		let errFd: number | undefined;
+		try {
+			outFd = openSync(outPath, "w");
+			errFd = openSync(errPath, "w");
+		} catch {
+			if (outFd !== undefined) closeSync(outFd);
+			if (errFd !== undefined) closeSync(errFd);
+			outFd = undefined;
+			errFd = undefined;
+		}
+		if (!this.row(ticket)) {
+			this.starting.add(ticket);
+			this.labels.set(ticket, "start");
+			this.redraw();
+		}
+		const cleanup = () => {
+			for (const p of [outPath, errPath]) {
+				try {
+					unlinkSync(p);
+				} catch {
+					// Already removed or never created.
+				}
+			}
+		};
+		const clearStarting = () => {
+			if (this.starting.delete(ticket) && !this.jobs.inFlight(ticket)) this.labels.delete(ticket);
+		};
+		const recordFail = (why: string) => {
+			const text = `${ticket}: tkt auto failed: ${why}`;
+			this.failed.push({ item: { key: `failed|${ticket}|${Date.now()}`, ticket, kind: "failed", title: "auto failed", text, byAuto: false }, at: Date.now() });
+			notify(this.ctx, text, "error");
 			this.update();
+		};
+		let done = false;
+		const child = spawn(this.bin, args, {
+			cwd: this.cwd,
+			env: autoEnv(process.env),
+			detached: true,
+			stdio: ["ignore", outFd ?? "ignore", errFd ?? "ignore"],
+		});
+		if (outFd !== undefined) closeSync(outFd);
+		if (errFd !== undefined) closeSync(errFd);
+		child.on("error", (err) => {
+			if (done) return;
+			done = true;
+			cleanup();
+			clearStarting();
+			if (!this.stopped) recordFail(`did not start: ${err.message}`);
+		});
+		child.on("exit", (code, signal) => {
+			if (done) return;
+			done = true;
+			let stdout = "";
+			let stderr = "";
+			try {
+				if (outFd !== undefined) stdout = readFileSync(outPath, "utf8");
+			} catch {
+				// Ignore unreadable capture file.
+			}
+			try {
+				if (errFd !== undefined) stderr = readFileSync(errPath, "utf8");
+			} catch {
+				// Ignore unreadable capture file.
+			}
+			cleanup();
+			clearStarting();
+			if (this.stopped) return;
+			const why = autoFailure(code, signal, stdout, stderr);
+			if (why) recordFail(why);
+			else this.redraw();
+			void this.refresh();
 		});
 		child.unref();
 		setTimeout(() => void this.refresh(), 2000);
@@ -440,13 +529,4 @@ function releaseMouse(tui: TUI): void {
 /** layoutRoot is the fullscreen layout the TUI draws. */
 function layoutRoot(tui: TUI): Component | undefined {
 	return (tui as unknown as { layoutRoot?: Component }).layoutRoot;
-}
-
-/** reasonOf says why tkt refused, with the reasons tkt done keeps a
- * worktree for, and the next step. */
-export function reasonOf(env: Envelope): string {
-	const e = env.error;
-	if (!e) return "tkt failed.";
-	const hint = e.hint && !e.message.includes(e.hint) ? ` Next: ${e.hint}.` : "";
-	return `${e.message.replace(/[.\s]+$/, "")}.${hint}`;
 }
