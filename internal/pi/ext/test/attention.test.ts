@@ -333,7 +333,7 @@ test("the web page's line names no ticket and no command, since the card and its
 		assert.ok(a.web, `${a.kind} has a web line`);
 		assert.doesNotMatch(a.web, /ACM-12/, a.web);
 		assert.doesNotMatch(a.web, /(^|\s)\/[a-z]/, a.web);
-		assert.doesNotMatch(a.web, /[–—]/, a.web);
+		assert.doesNotMatch(a.web, /[\u2013\u2014]/, a.web);
 	}
 	assert.ok(seen >= 10, `only ${seen} rows needed you`);
 	const paused = attentionOf(rows[10], false);
