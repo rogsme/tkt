@@ -7,7 +7,7 @@ This page follows one ticket, `ACM-123`, from the tracker to a merged pull reque
 | Part | What it does here |
 |---|---|
 | The tracker | Holds the ticket: Linear, Jira, GitHub Issues, Kaneo, local markdown files, or anything else `/setup-rogs` can describe. The skills read and write it through its MCP server or CLI. tkt never talks to it. |
-| The forge | Holds the branch and the pull request: GitHub, Gitea or GitLab. The skills drive it through `gh`, `tea` or `glab`. tkt reads it through `gh`, so `tkt ls` and `tkt done` support GitHub only. It pushes one thing to it, a base merge that merges clean, and removes one: the pull request and branch of a ticket you drop with `tkt drop`, when every commit on that branch is yours. |
+| The forge | Holds the branch and the pull request: GitHub, Gitea or GitLab. The skills drive it through `gh`, `gt` or `glab`. tkt reads it through `gh`, so `tkt ls` and `tkt done` support GitHub only. It pushes one thing to it, a base merge that merges clean, and removes one: the pull request and branch of a ticket you drop with `tkt drop`, when every commit on that branch is yours. |
 | CI | Runs the checks on every push. Every claim that CI is green names the exact head it ran on. |
 | The skills | Do the thinking: plan, implement, review, fix, merge. Each one ends with a `Status:` line and never starts the next one. |
 | `docs/agents/*.md` | The project's lifecycle configuration, written by `/setup-rogs`. The skills read all of it; tkt reads the ticket id pattern, the `## Forge` fields, the `Generated paths:` line of forge.md's `## CI gate`, and the rows of workflow.md's feature table that turn on agent verification and autonomous runs. |

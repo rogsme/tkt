@@ -90,7 +90,7 @@ The fakes cannot prove that herdr, worktrunk, Claude Code, OpenCode and pi behav
 
 git.rogs.me answers its web pages with a Cloudflare challenge, but `/api/v1` is open, so read CI through the API:
 - `curl -s https://git.rogs.me/api/v1/repos/rogs/tkt/actions/tasks` lists the runs with their status.
-- A failed job's log needs a login: `tea api --login git.rogs.me /repos/rogs/tkt/actions/runs/RUN/jobs`, then `.../actions/jobs/JOB/logs`. RUN is the number in the run's URL.
+- A failed job's log needs a login: `gt run logs RUN --failed` (with `gt run list` for the runs). RUN is the number in the run's URL.
 
 To release, run `just release vX.Y.Z` on master with a clean tree. It runs `just ci`, makes the annotated tag, and pushes master and the tag in one atomic push. `.gitea/workflows/release.yml` then tests, builds the four binaries, and publishes them with `install.sh` and `SHA256SUMS`, using the job's automatic token. That token sufficed for v0.2.0; `RELEASE_TOKEN` is only a fallback. `just release` waits for the files and installs the release the way the README does; it fails unless the installed tkt prints the new version.
 
