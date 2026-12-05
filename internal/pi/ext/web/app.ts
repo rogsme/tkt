@@ -353,10 +353,12 @@ function Ask({ d, send }: { d: Dialog; send: Send }) {
 						return html`<li value=${st.n} class=${m || "open"}>
 							<div class="step-text md" dangerouslySetInnerHTML=${{ __html: mdStep(st.text) }}></div>
 							<div class="marks" role="group" aria-label=${`step ${st.n}`}>
-								${(["pass", "fail", "skip"] as Mark[]).map(
-									(k) =>
-										html`<button class=${`mark-btn ${k}${m === k ? " on" : m ? " off" : ""}`} aria-pressed=${m === k} title=${m === k ? "Press again to clear" : ""} onClick=${() => set(i, m === k ? "" : k)}>${k}</button>`,
-								)}
+								<span class="seg">
+									${(["pass", "fail", "skip"] as Mark[]).map(
+										(k) =>
+											html`<button class=${`mark-btn ${k}${m === k ? " on" : ""}`} aria-pressed=${m === k} title=${m === k ? "Press again to clear" : ""} onClick=${() => set(i, m === k ? "" : k)}>${k === "pass" ? icons.check : k === "fail" ? icons.x : icons.skip}${k}</button>`,
+									)}
+								</span>
 								${st.verified && html`<span class=${`state ${st.verified.toLowerCase().replace(" ", "-")}`}>verify-pr: ${st.verified.toLowerCase()}</span>`}
 							</div>
 						</li>`;

@@ -773,7 +773,7 @@ code {
 }
 
 /* Marks are a ticket's auto and hold, as icons. */
-.marks {
+.t-marks {
 	display: inline-flex;
 	gap: 4px;
 }
@@ -1888,47 +1888,78 @@ details.report summary h3 {
 }
 
 fieldset {
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	padding: 8px 12px;
+	border: 0;
+	padding: 0;
 	margin: 0;
 }
 
 legend {
-	padding: 0 4px;
+	padding: 0;
+	margin-bottom: 6px;
 	font-weight: 500;
+}
+
+/* The Start form's modes are cards in a grid: the checked one is
+   outlined in the accent, and yolo, which merges with nobody watching,
+   is red. */
+.modes {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+	gap: 8px;
 }
 
 .form label.radio {
 	flex-direction: row;
 	align-items: flex-start;
-	gap: 8px;
+	gap: 10px;
 	font-weight: 400;
-	margin: 4px 0;
+	margin: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--raised);
+	cursor: pointer;
+}
+
+.form label.radio:hover {
+	border-color: var(--border-strong);
+}
+
+.form label.radio:has(input:checked) {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 1px var(--accent);
+	background: var(--sel);
+}
+
+.form label.radio input {
+	margin-top: 3px;
+	accent-color: var(--accent);
 }
 
 .form label.radio span span {
 	display: block;
-}
-
-/* Yolo merges with nobody watching, so its choice and its warning are red. */
-.form label.radio.yolo {
-	background: var(--danger-bg);
-	border: 1px solid var(--error);
-	border-radius: 6px;
-	padding: 6px 8px;
+	margin-top: 2px;
 }
 
 .form label.radio.yolo b {
 	color: var(--error);
 }
 
+.form label.radio.yolo input {
+	accent-color: var(--error);
+}
+
+.form label.radio.yolo:has(input:checked) {
+	border-color: var(--error);
+	box-shadow: 0 0 0 1px var(--error);
+	background: var(--danger-bg);
+}
+
 .danger-box {
 	background: var(--danger-bg);
-	border: 1px solid var(--error);
-	border-left: 4px solid var(--error);
-	border-radius: 8px;
-	padding: 10px 12px;
+	border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
+	border-radius: var(--radius-lg);
+	padding: 10px 14px;
 	margin: 0;
 }
 
@@ -1936,18 +1967,24 @@ legend {
 	color: var(--error);
 }
 
+/* The line a form sends, as you could type it, with its button. */
 .line-out {
 	display: flex;
-	gap: 10px;
-	align-items: center;
+	gap: 8px;
+	align-items: stretch;
+	padding: 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--pre-bg);
 }
 
 .line-out code {
 	flex: 1;
-	background: var(--pre-bg);
+	align-self: center;
+	background: none;
+	border: 0;
 	color: var(--pre-fg);
-	border-radius: 6px;
-	padding: 8px 10px;
+	padding: 4px 6px;
 	overflow-wrap: anywhere;
 }
 
@@ -2179,24 +2216,44 @@ table.grid th {
 	margin-left: 6px;
 }
 
-/* Each button wears its own color, so pass, fail and skip read apart
- * before you press one. The pressed one fills, rings and checks itself;
- * the row's other two fade. */
+/* Pass, fail and skip are one segmented control: the pressed one fills
+ * in its own color, and the others stay quiet, each with its color's
+ * icon so they read apart before you press one. */
+.seg {
+	display: inline-flex;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+
 .mark-btn {
 	--c: var(--fg);
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	font: inherit;
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
+	font-weight: 500;
 	text-transform: capitalize;
-	background: transparent;
-	border: 1px solid var(--c);
-	border-radius: 6px;
-	padding: 2px 12px;
-	color: var(--c);
+	background: var(--raised);
+	border: 0;
+	border-left: 1px solid var(--border);
+	padding: 4px 12px;
+	color: var(--muted);
 	cursor: pointer;
 	transition:
 		background 0.1s,
-		opacity 0.1s,
-		box-shadow 0.1s;
+		color 0.1s;
+}
+
+.mark-btn:first-child {
+	border-left: 0;
+}
+
+.mark-btn svg {
+	width: 13px;
+	height: 13px;
+	color: var(--c);
 }
 
 .mark-btn.pass {
@@ -2212,26 +2269,18 @@ table.grid th {
 }
 
 .mark-btn:hover {
-	background: color-mix(in srgb, var(--c) 14%, transparent);
+	background: color-mix(in srgb, var(--c) 10%, var(--raised));
+	color: var(--fg);
 }
 
 .mark-btn.on {
 	background: var(--c);
 	color: var(--bg);
 	font-weight: 600;
-	box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 35%, transparent);
 }
 
-.mark-btn.on::before {
-	content: "\2713\00a0";
-}
-
-.mark-btn.off {
-	opacity: 0.45;
-}
-
-.mark-btn.off:hover {
-	opacity: 1;
+.mark-btn.on svg {
+	color: var(--bg);
 }
 
 .actions .tally {
@@ -2509,10 +2558,33 @@ table.grid th {
 	position: relative;
 }
 
-.row {
+/* The composer's field holds the text and, in its corner, Send. */
+.field {
 	display: flex;
-	gap: 8px;
+	gap: 6px;
 	align-items: flex-end;
+	padding: 6px 6px 6px 4px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-lg);
+	background: var(--raised);
+}
+
+.field:focus-within {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.field textarea {
+	flex: 1;
+	min-height: 0;
+	border: 0;
+	background: none;
+	padding: 4px 6px;
+	box-shadow: none;
+}
+
+.field textarea:focus {
+	outline: none;
 }
 
 textarea {
@@ -2742,7 +2814,7 @@ select:focus {
 .veil {
 	position: fixed;
 	inset: 0;
-	background: rgba(0, 0, 0, 0.35);
+	background: var(--veil);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -2754,13 +2826,12 @@ select:focus {
 	background: var(--raised);
 	color: var(--fg);
 	border: 1px solid var(--border);
-	border-top: 3px solid var(--line);
-	border-radius: 10px;
-	box-shadow: var(--shadow);
+	border-radius: var(--radius-lg);
+	box-shadow: var(--shadow-lg);
 	width: min(36rem, 100%);
 	max-height: 90vh;
 	overflow-y: auto;
-	padding: 16px 18px;
+	padding: 20px 22px 16px;
 }
 
 .dialog h2 {
@@ -2834,7 +2905,9 @@ select:focus {
 	display: flex;
 	gap: 8px;
 	justify-content: flex-end;
-	margin-top: 12px;
+	margin-top: 16px;
+	padding-top: 14px;
+	border-top: 1px solid var(--border);
 }
 
 .where {
@@ -2859,11 +2932,11 @@ select:focus {
 .toast {
 	background: var(--raised);
 	border: 1px solid var(--border);
-	border-left: 4px solid var(--info);
-	border-radius: 8px;
+	border-left: 3px solid var(--info);
+	border-radius: var(--radius-lg);
 	box-shadow: var(--shadow);
-	padding: 6px 10px;
-	font-size: 0.85rem;
+	padding: 10px 14px;
+	font-size: var(--fs-sm);
 	line-height: 1.35;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;

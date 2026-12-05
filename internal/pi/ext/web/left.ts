@@ -149,7 +149,7 @@ export function Marks({ r }: { r: Row }) {
 	if (!auto && !r.hold) return null;
 	const mode = a && auto ? autoMode(a) : "";
 	const paused = auto && (!a!.running || !!a!.paused);
-	return html`<span class="marks">
+	return html`<span class="t-marks">
 		${r.hold && html`<span class="mark hold" title="on hold: tkt watch and tkt auto leave it">${icons.hold}</span>`}
 		${auto && !r.hold && html`<span class=${`mark ${mode === "yolo" ? "yolo" : paused ? "paused" : "auto"}`} title=${`tkt auto: ${mode}${paused ? (a!.running ? ", paused" : ", stalled") : ""}`}>${mode === "yolo" ? icons.yolo : paused ? icons.pause : icons.auto}</span>`}
 	</span>`;

@@ -94,9 +94,11 @@ export function StartView({ g }: { g: Go }) {
 		<label>Tickets <input value=${ids} placeholder="ACM-12 ACM-13, or ACM-12 to ACM-15" onInput=${(e: InputEvent) => setIds((e.target as HTMLInputElement).value)} /></label>
 		<fieldset>
 			<legend>How</legend>
+			<div class="modes">
 			${modes.map(
 				(m) => html`<label class=${m.mode === "yolo" ? "radio yolo" : "radio"}><input type="radio" name="mode" checked=${mode === m.mode} onChange=${() => setMode(m.mode)} /> <span><b>${m.label}</b><span class="muted small">${m.text}</span></span></label>`,
 			)}
+			</div>
 		</fieldset>
 		${yolo && html`<p class="danger-box"><b>Nobody watches a yolo run.</b> Agents approve the plan, review, verify and merge, and no person checks anything before it merges. It runs only where workflow.md turns on Autonomous runs, Agent verification and Plan review, and the chat asks once more before it starts.</p>`}
 		<label>Preset <${PresetSelect} g=${g} value=${as} onChange=${setAs} none=${(r: PresetsResult) => (r.presets.length > 1 ? "the chat asks" : `the default, ${r.presets[0]?.name}`)} /></label>

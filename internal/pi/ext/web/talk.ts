@@ -4,6 +4,7 @@
 
 import type { Item } from "../chat.ts";
 import type { Image } from "../mirror.ts";
+import { icons } from "./bits.ts";
 import { md } from "./md.ts";
 import type { Send } from "./query.ts";
 import { completions, type State } from "./state.ts";
@@ -148,7 +149,7 @@ export function Composer({ s, send }: { s: State; send: Send }) {
 					(im, i) => html`<figure><img src=${im.url} alt=${`pasted image ${i + 1}`} /><button title="Remove" aria-label="Remove image" onClick=${() => setImages((list) => list.filter((_, j) => j !== i))}>x</button></figure>`,
 				)}
 			</div>`}
-			<div class="row">
+			<div class="field">
 				<textarea
 					ref=${area}
 					rows="1"
@@ -159,8 +160,8 @@ export function Composer({ s, send }: { s: State; send: Send }) {
 					onKeyDown=${onKey}
 					onPaste=${onPaste}
 				></textarea>
-				${s.busy && html`<button class="btn quiet" onClick=${() => send({ t: "stop" })} title="Stop the model, as Escape does in the terminal">Stop</button>`}
-				<button class="btn" onClick=${submit} disabled=${!open || (!text.trim() && images.length === 0)}>Send</button>
+				${s.busy && html`<button class="btn quiet small" onClick=${() => send({ t: "stop" })} title="Stop the model, as Escape does in the terminal">Stop</button>`}
+				<button class="btn square small send" onClick=${submit} disabled=${!open || (!text.trim() && images.length === 0)} title="Send (Enter)" aria-label="Send">${icons.send}</button>
 			</div>
 			<div class="hint">${s.busy ? "The model works: what you send now reaches it at its next step." : "Enter sends, Shift+Enter starts a new line. Paste an image to send it along."}</div>
 		</div>
