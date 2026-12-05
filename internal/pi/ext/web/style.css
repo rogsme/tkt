@@ -346,33 +346,160 @@ body {
 	display: none;
 }
 
-@media (max-width: 1100px) {
-	.cols {
-		grid-template-columns: minmax(240px, 280px) minmax(0, 1fr);
-		grid-template-rows: minmax(0, 1fr) 45vh;
-	}
-	.cols.no-chat {
-		grid-template-rows: minmax(0, 1fr);
-	}
-	.right {
-		grid-column: 1 / -1;
-		border-left: none;
-		border-top: 1px solid var(--border);
-	}
+/* Layouts. app.ts picks one by the window's width (useLayout) and names
+   it on .app: three columns from 1100px, two panes with the board in a
+   drawer under it, such as a folding phone open, and one pane at a time
+   with tabs at the bottom under 600px, such as its cover screen. */
+
+.app {
+	height: 100dvh;
 }
 
-@media (max-width: 760px) {
-	.cols {
-		display: block;
-		overflow-y: auto;
-	}
-	.left,
-	.center {
-		overflow: visible;
-	}
-	.right {
-		height: 80vh;
-	}
+.layout-two .cols {
+	position: relative;
+	grid-template-columns: minmax(0, 1fr) minmax(300px, 44%);
+}
+
+.layout-two .cols.no-chat {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.layout-two .left {
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: min(320px, 85%);
+	z-index: 5;
+	transform: translateX(-100%);
+	visibility: hidden;
+	transition: transform 0.18s ease, visibility 0.18s;
+	box-shadow: var(--shadow-lg);
+}
+
+.layout-two.drawer-open .left {
+	transform: none;
+	visibility: visible;
+}
+
+.scrim {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	background: var(--veil);
+}
+
+.drawer-btn {
+	position: relative;
+}
+
+.drawer-btn .count,
+.bottom-tabs .count {
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	font-size: 0.68rem;
+	line-height: 16px;
+}
+
+.layout-one .cols {
+	display: block;
+	position: relative;
+}
+
+.layout-one .left,
+.layout-one .center,
+.layout-one .right {
+	height: 100%;
+	border: none;
+}
+
+.layout-one:not(.pane-list) .left,
+.layout-one:not(.pane-main) .center {
+	display: none;
+}
+
+.layout-one .center {
+	padding: 12px 12px 24px;
+}
+
+.layout-one .top {
+	gap: 6px;
+	padding: 6px 8px 6px 12px;
+}
+
+.layout-one .top h1 {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* On a phone the header keeps the dots and drops their words. */
+.layout-one .top .chip,
+.layout-one .top .status {
+	font-size: 0;
+	gap: 0;
+	padding: 0;
+	border: none;
+	background: none;
+}
+
+.layout-two .top .views,
+.layout-one .top .views {
+	display: none;
+}
+
+.bottom-tabs {
+	display: flex;
+	border-top: 1px solid var(--border);
+	background: var(--panel);
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-tabs button {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	padding: 7px 6px 6px;
+	border: none;
+	border-top: 2px solid transparent;
+	margin-top: -1px;
+	background: none;
+	color: var(--muted);
+	font: inherit;
+	font-size: var(--fs-xs);
+	cursor: pointer;
+}
+
+.bottom-tabs button svg {
+	width: 20px;
+	height: 20px;
+}
+
+.bottom-tabs button.on {
+	color: var(--fg);
+	border-top-color: var(--accent);
+	font-weight: 500;
+}
+
+.bottom-tabs .bt-label {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bottom-tabs .dot,
+.bottom-tabs .count {
+	position: absolute;
+	top: 4px;
+	left: calc(50% + 6px);
+	right: auto;
 }
 
 /* Links are quiet: the accent's color, underlined on hover. Ids and
@@ -1047,9 +1174,11 @@ code {
 	margin-top: 6px;
 }
 
+/* The ticket's buttons keep their width, and the switches wrap to the
+   next line when the row runs short, as on a phone. */
 .t-acts {
-	flex: 1;
-	min-width: 0;
+	flex: 1 0 auto;
+	max-width: 100%;
 }
 
 .t-acts .acts {
@@ -2008,6 +2137,13 @@ table.grid {
 	margin: 8px 0;
 }
 
+/* On a phone, a table wider than the screen scrolls on its own. */
+.layout-one table.grid {
+	display: block;
+	overflow-x: auto;
+	white-space: nowrap;
+}
+
 table.grid th,
 table.grid td {
 	border-bottom: 1px solid var(--border);
@@ -2964,13 +3100,33 @@ select:focus {
 	border-left-color: var(--error);
 }
 
-@media (max-width: 600px) {
-	.msg.user {
-		max-width: 100%;
-	}
-	.top {
-		padding: 8px 12px;
-	}
+/* On a phone, a question, the palette and the keys rise from the bottom
+   as sheets the width of the screen. */
+.layout-one .msg.user {
+	max-width: 100%;
+}
+
+.layout-one .veil {
+	align-items: flex-end;
+	padding: 0;
+}
+
+.layout-one .veil .dialog,
+.layout-one .veil .palette {
+	width: 100%;
+	max-height: 85dvh;
+	border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+	padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.layout-one .veil .palette {
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+.layout-one .toasts {
+	right: 8px;
+	left: 8px;
+	max-width: none;
 }
 
 .dialog:focus {
@@ -3268,5 +3424,57 @@ kbd {
 	.find span,
 	.find kbd {
 		display: none;
+	}
+}
+
+.layout-two .find,
+.layout-one .find {
+	min-width: 0;
+	width: 32px;
+	padding: 0;
+	justify-content: center;
+}
+
+.layout-two .find span,
+.layout-two .find kbd,
+.layout-one .find span,
+.layout-one .find kbd {
+	display: none;
+}
+
+@media (pointer: coarse) {
+	.layout-two .find,
+	.layout-one .find {
+		width: 40px;
+		height: 40px;
+	}
+}
+
+.layout-one .veil.top-veil {
+	align-items: flex-end;
+	padding-top: 0;
+}
+
+/* A touch screen: bigger targets, and no keys to show. */
+@media (pointer: coarse) {
+	.btn,
+	.btn.square,
+	.tabs button,
+	.menu [role="menuitem"],
+	.choice {
+		min-height: 40px;
+	}
+	.btn.square {
+		min-width: 40px;
+	}
+	.top .keys-btn,
+	kbd,
+	.palette-foot {
+		display: none;
+	}
+	/* 16px keeps a phone from zooming in on a box you type in. */
+	textarea,
+	input {
+		font-size: 16px;
 	}
 }

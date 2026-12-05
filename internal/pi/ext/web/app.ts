@@ -1,5 +1,8 @@
 // The tkt agent's web page: the board on the left, a ticket or another
-// view in the middle, and the chat, mirrored, on the right. It draws what
+// view in the middle, and the chat, mirrored, on the right. On a narrower
+// screen, such as a folding phone open, the board slides in as a drawer;
+// on a phone's width, one of the three fills the screen at a time, with
+// tabs at the bottom. It draws what
 // the chat sends over the WebSocket and sends back what you type, the
 // answers to the chat's questions, a stop, your light or dark choice, and
 // queries for the views it reads. Every button sends a slash command
@@ -9,12 +12,12 @@ import type { Dialog, Theme, ToPage } from "../mirror.ts";
 import { type Incident, incidentText, typedMatches } from "../model.ts";
 import { type Mark, tally } from "../report.ts";
 import { hashOf, keyCmd, type Nav, navOf, type Tab, tabs, ticketOrder, type View } from "./acts.ts";
-import { copiedMs, copyText, type Go, icons, RunButton, useStored } from "./bits.ts";
+import { copiedMs, copyText, type Go, icons, More, RunButton, useStored } from "./bits.ts";
 import { Left } from "./left.ts";
 import { md, mdStep } from "./md.ts";
 import { Keys, Palette } from "./palette.ts";
 import { dropAll, type Send, settle } from "./query.ts";
-import { apply, type Event, initial, type State, title } from "./state.ts";
+import { apply, type Event, initial, needs, type State, title } from "./state.ts";
 import { Composer, Transcript } from "./talk.ts";
 import { Ticket } from "./ticket.ts";
 import { BoardView, ChoresView, StartView, StatsView, SuggestView, VersionView } from "./views.ts";
@@ -24,7 +27,15 @@ function App() {
 	const [s, dispatch] = useReducer(apply, initial) as [State, (e: Event) => void];
 	const [nav, setNav] = useState<Nav>(() => navOf(location.hash));
 	const now = useNow();
+	const layout = useLayout();
+	// pane is the one that fills a phone's screen; drawer whether the
+	// board's drawer is open on a mid-sized one. Going anywhere shows
+	// where you went.
+	const [pane, setPane] = useState<Pane>("main");
+	const [drawer, setDrawer] = useState(false);
 	const go = (n: Nav) => {
+		setPane("main");
+		setDrawer(false);
 		setNav(n);
 		const h = hashOf(n);
 		if (location.hash !== h) history.pushState(null, "", h === "#" ? location.pathname : h);
@@ -65,21 +76,38 @@ function App() {
 		if (s.theme) document.documentElement.dataset.theme = s.theme;
 	}, [s.theme]);
 	const [chat, setChat] = useChatShown();
+	// On a phone the chat is a pane of its own, whatever the wider
+	// screen's choice is.
+	const chatShown = layout === "one" ? pane === "chat" : chat;
+	const showChat = (on: boolean) => (layout === "one" ? setPane(on ? "chat" : "main") : setChat(on));
 	const [over, setOver] = useState<"" | "palette" | "keys">("");
-	useKeys({ s, nav, g, chat, setChat, over, setOver });
+	useKeys({ s, nav, g, chat: chatShown, setChat: showChat, over, setOver });
+	useEffect(() => {
+		if (layout !== "two") setDrawer(false);
+	}, [layout]);
+	useEffect(() => {
+		if (!drawer) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape") setDrawer(false);
+		};
+		addEventListener("keydown", onKey);
+		return () => removeEventListener("keydown", onKey);
+	}, [drawer]);
 	const dialog = s.dialogs[0];
-	return html`<div class="app">
-		<${Top} s=${s} g=${g} nav=${nav} dispatch=${dispatch} chat=${chat} setChat=${setChat} find=${() => setOver("palette")} keys=${() => setOver("keys")} />
+	return html`<div class=${`app layout-${layout} pane-${pane}${drawer ? " drawer-open" : ""}`}>
+		<${Top} s=${s} g=${g} nav=${nav} dispatch=${dispatch} chat=${chat} setChat=${setChat} find=${() => setOver("palette")} keys=${() => setOver("keys")} layout=${layout} drawer=${drawer} setDrawer=${setDrawer} />
 		<${Banner} link=${s.link} />
 		<${Incidents} list=${s.board?.incidents ?? []} g=${g} />
 		<div class=${`cols${chat ? "" : " no-chat"}`}>
-			<aside class="left"><${Left} board=${s.board} nav=${nav} g=${g} now=${now} /></aside>
+			<aside class="left" aria-label="Board" inert=${layout === "two" && !drawer ? true : undefined}><${Left} board=${s.board} nav=${nav} g=${g} now=${now} /></aside>
+			${layout === "two" && drawer && html`<div class="scrim" onClick=${() => setDrawer(false)}></div>`}
 			<main class="center"><${Center} s=${s} nav=${nav} g=${g} now=${now} asked=${asked} /></main>
-			<section class="right" aria-label="Chat" hidden=${!chat}>
-				<${Transcript} items=${s.items} live=${s.live} link=${s.link} shown=${chat} />
-				<${Composer} s=${s} send=${send} />
+			<section class="right" aria-label="Chat" hidden=${!chatShown}>
+				<${Transcript} items=${s.items} live=${s.live} link=${s.link} shown=${chatShown} />
+				<${Composer} s=${s} send=${send} shown=${chatShown} />
 			</section>
 		</div>
+		${layout === "one" && html`<${BottomTabs} s=${s} nav=${nav} pane=${pane} setPane=${setPane} />`}
 		${dialog && html`<${Ask} key=${dialog.id} d=${dialog} send=${send} />`}
 		${!dialog && over === "palette" && html`<${Palette} board=${s.board} commands=${s.commands} nav=${nav} g=${g} close=${() => setOver("")} />`}
 		${!dialog && over === "keys" && html`<${Keys} close=${() => setOver("")} />`}
@@ -104,6 +132,52 @@ function Center({ s, nav, g, now, asked }: { s: State; nav: Nav; g: Go; now: num
 		}
 	}
 	return html`<${BoardView} board=${s.board} g=${g} now=${now} />`;
+}
+
+/** Layout is how the page lays out: three columns on a wide screen, two
+ * panes with the board in a drawer on a mid-sized one, such as a folding
+ * phone open, and one pane at a time on a phone's width. */
+type Layout = "three" | "two" | "one";
+type Pane = "list" | "main" | "chat";
+
+/** oneUnder and twoUnder are the widths in CSS pixels under which the page
+ * shows one pane, or two. A Galaxy Z Fold's cover screen is about 344
+ * wide and its inner screen about 690 to 830. */
+const oneUnder = 600;
+const twoUnder = 1100;
+
+/** useLayout follows the window's width, so folding or unfolding a phone
+ * changes the layout at once. The panes stay mounted across a change, so
+ * a half-typed message and the open ticket survive it. */
+function useLayout(): Layout {
+	const read = (): Layout => (innerWidth < oneUnder ? "one" : innerWidth < twoUnder ? "two" : "three");
+	const [layout, setLayout] = useState<Layout>(read);
+	useEffect(() => {
+		const queries = [matchMedia(`(max-width: ${oneUnder - 0.02}px)`), matchMedia(`(max-width: ${twoUnder - 0.02}px)`)];
+		const change = () => setLayout(read());
+		for (const q of queries) q.addEventListener("change", change);
+		return () => {
+			for (const q of queries) q.removeEventListener("change", change);
+		};
+	}, []);
+	return layout;
+}
+
+/** BottomTabs switches a phone's one pane: the board's list, the ticket
+ * or view you went to last, and the chat. */
+function BottomTabs({ s, nav, pane, setPane }: { s: State; nav: Nav; pane: Pane; setPane: (p: Pane) => void }) {
+	const n = needs(s.board);
+	const main = "ticket" in nav ? nav.ticket : "view" in nav ? (views.find((v) => v.view === nav.view)?.label ?? "Board") : "Board";
+	const tab = (p: Pane, icon: unknown, label: string, extra: unknown) =>
+		html`<button role="tab" aria-selected=${pane === p} class=${pane === p ? "on" : ""} onClick=${() => {
+			setPane(p);
+			if (p === "main") scrollTo(0, 0);
+		}}>${icon}<span class="bt-label">${label}</span>${extra}</button>`;
+	return html`<nav class="bottom-tabs" role="tablist" aria-label="Panes">
+		${tab("list", icons.list, "Tickets", n > 0 && html`<span class="count warn">${n}</span>`)}
+		${tab("main", "ticket" in nav ? icons.ticket : icons.board, main, null)}
+		${tab("chat", icons.chat, "Chat", s.busy ? html`<span class="dot busy" title="the model works"></span>` : null)}
+	</nav>`;
 }
 
 /** useNow is the time, a tick every ten seconds, for the ages the board
@@ -299,7 +373,7 @@ async function why(): Promise<"closed" | "denied"> {
 /** views are the header's links: the board, then the repository's views. */
 const views: { label: string; view?: View }[] = [{ label: "Board" }, { label: "Start", view: "start" }, { label: "Suggest", view: "suggest" }, { label: "Chores", view: "chores" }, { label: "Stats", view: "stats" }, { label: "Version", view: "version" }];
 
-function Top({ s, g, nav, dispatch, chat, setChat, find, keys }: { s: State; g: Go; nav: Nav; dispatch: (e: Event) => void; chat: boolean; setChat: (on: boolean) => void; find: () => void; keys: () => void }) {
+function Top({ s, g, nav, dispatch, chat, setChat, find, keys, layout, drawer, setDrawer }: { s: State; g: Go; nav: Nav; dispatch: (e: Event) => void; chat: boolean; setChat: (on: boolean) => void; find: () => void; keys: () => void; layout: Layout; drawer: boolean; setDrawer: (on: boolean) => void }) {
 	const dark = s.theme ? s.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 	const flip = () => {
 		const theme: Theme = dark ? "light" : "dark";
@@ -308,7 +382,12 @@ function Top({ s, g, nav, dispatch, chat, setChat, find, keys }: { s: State; g: 
 	};
 	const state = s.link !== "open" ? "" : s.busy ? "working" : "ready";
 	const w = s.board?.watch;
+	const n = needs(s.board);
 	return html`<header class="top">
+		${layout === "two" &&
+		html`<button class="btn quiet square drawer-btn" onClick=${() => setDrawer(!drawer)} aria-expanded=${drawer} title=${drawer ? "Hide the tickets" : "Show the tickets"} aria-label=${drawer ? "Hide the tickets" : "Show the tickets"}>
+			${icons.list}${n > 0 && html`<span class="count warn">${n}</span>`}
+		</button>`}
 		<h1><a href="#" class="plain" onClick=${(e: MouseEvent) => {
 			e.preventDefault();
 			g.go({ board: true });
@@ -322,14 +401,25 @@ function Top({ s, g, nav, dispatch, chat, setChat, find, keys }: { s: State; g: 
 				}}>${v.label}${v.view === "version" && s.board?.update && html`<span class="badge ok" title=${`tkt ${s.board.update} is out`}>${s.board.update}</span>`}</a>`;
 			})}
 		</nav>
+		${layout !== "three" &&
+		html`<${More}
+			label="Views"
+			icon=${icons.board}
+			acts=${views.map((v) => ({ label: v.label, description: v.view ? `Open ${v.label}` : "Open the board" }))}
+			onPick=${(a: { label: string }) => {
+				const v = views.find((x) => a.label === x.label);
+				if (v) g.go(v.view ? { view: v.view } : { board: true });
+			}}
+		/>`}
 		<span class="spacer"></span>
 		<button class="find" onClick=${find} aria-label="Find" title="Find a ticket, an action, a command or a view (Ctrl+K)">${icons.search}<span>Find</span><kbd>Ctrl K</kbd></button>
 		${w && html`<span class=${`chip watch-${w}`} title="tkt watch keeps tickets moving: it syncs bases, fixes checks and carries out merge orders"><span class="dot"></span>watch ${w}</span>`}
 		${state && html`<span class="status" title="the model in the chat"><span class=${`dot ${s.busy ? "busy" : "on"}`}></span>model ${state}</span>`}
-		<button class="btn quiet square" onClick=${() => setChat(!chat)} aria-pressed=${chat} title=${chat ? "Hide the chat" : "Show the chat"} aria-label=${chat ? "Hide the chat" : "Show the chat"}>
+		${layout !== "one" &&
+		html`<button class="btn quiet square" onClick=${() => setChat(!chat)} aria-pressed=${chat} title=${chat ? "Hide the chat" : "Show the chat"} aria-label=${chat ? "Hide the chat" : "Show the chat"}>
 			${icons.panel}
-		</button>
-		<button class="btn quiet square" onClick=${keys} title="Keys (?)" aria-label="Keys">${icons.keys}</button>
+		</button>`}
+		<button class="btn quiet square keys-btn" onClick=${keys} title="Keys (?)" aria-label="Keys">${icons.keys}</button>
 		<button class="btn quiet square" onClick=${flip} title=${dark ? "Switch to light" : "Switch to dark"} aria-label=${dark ? "Switch to light" : "Switch to dark"}>
 			${dark ? icons.sun : icons.moon}
 		</button>
