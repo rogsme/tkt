@@ -4,11 +4,11 @@
 
 import { columnOf, phaseLabel } from "../board.ts";
 import type { Envelope, Row } from "../model.ts";
-import { type Act, type Nav, sendLine, type Tab } from "./acts.ts";
+import { type Act, type Nav, sendLine, type Switch as SwitchDef, type Tab } from "./acts.ts";
 import { md } from "./md.ts";
 import type { Send } from "./query.ts";
 import type { Link } from "./state.ts";
-import { html, useState } from "./vendor/preact.js";
+import { html, useEffect, useRef, useState } from "./vendor/preact.js";
 
 /** Go is what the page's views get to act with: run sends a slash command
  * through the chat, as if you typed it; go moves the center column.
@@ -24,21 +24,92 @@ export interface Go {
 
 /** ActButtons draws acts as buttons. A reply act opens a box under them
  * for what to tell the ticket's agent. A risky act goes last, apart from
- * the others, so a quick click on the row never lands on it. */
-export function ActButtons({ acts, ticket, g, small = false }: { acts: Act[]; ticket: string; g: Go; small?: boolean }) {
+ * the others, so a quick click on the row never lands on it. Past max
+ * buttons, the rest go in a More menu. */
+export function ActButtons({ acts, ticket, g, small = false, max = 0 }: { acts: Act[]; ticket: string; g: Go; small?: boolean; max?: number }) {
 	const [replying, setReplying] = useState(false);
-	const click = (a: Act) => {
-		if (a.tab) g.go({ ticket, tab: a.tab });
+	const pick = (a: Act) => {
+		if (a.cmd) g.run(a.cmd);
+		else if (a.tab) g.go({ ticket, tab: a.tab });
 		else if (a.reply) setReplying((r) => !r);
 	};
+	const ordered = [...acts.filter((a) => !a.risky), ...acts.filter((a) => a.risky)];
+	const shown = max > 0 && ordered.length > max ? ordered.slice(0, max - 1) : ordered;
+	const rest = ordered.slice(shown.length);
 	return html`<div class=${`acts${small ? " small" : ""}`}>
-			${[...acts.filter((a) => !a.risky), ...acts.filter((a) => a.risky)].map((a) => {
-				const cls = a.risky ? "btn quiet risky" : a.main ? "btn" : "btn quiet";
+			${shown.map((a) => {
+				const cls = a.risky ? "btn quiet risky" : a.main ? "btn" : a.ghost ? "btn ghost" : "btn quiet";
 				if (a.cmd) return html`<${RunButton} g=${g} cmd=${a.cmd} cls=${cls} title=${a.description}>${a.label}<//>`;
-				return html`<button class=${cls} title=${a.description ?? ""} onClick=${() => click(a)}>${a.label}</button>`;
+				return html`<button class=${cls} title=${a.description ?? ""} onClick=${() => pick(a)}>${a.label}</button>`;
 			})}
+			${rest.length > 0 && html`<${More} acts=${rest} onPick=${pick} small=${small} />`}
 		</div>
 		${replying && html`<${Reply} ticket=${ticket} g=${g} done=${() => setReplying(false)} />`}`;
+}
+
+/** More is the menu behind a "..." button. An act with a why stays in it,
+ * greyed, with the reason, and does nothing; a risky act goes last, under
+ * a line. Arrows move, Escape closes, and a click outside closes it. */
+export function More({ acts, onPick, small = false, label = "More actions" }: { acts: Act[]; onPick: (a: Act) => void; small?: boolean; label?: string }) {
+	const [open, setOpen] = useState(false);
+	const wrap = useRef<HTMLDivElement | null>(null);
+	const button = useRef<HTMLButtonElement | null>(null);
+	useEffect(() => {
+		if (!open) return;
+		wrap.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+		const away = (e: MouseEvent) => {
+			if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+		};
+		addEventListener("mousedown", away);
+		return () => removeEventListener("mousedown", away);
+	}, [open]);
+	const close = () => {
+		setOpen(false);
+		button.current?.focus();
+	};
+	const onKey = (e: KeyboardEvent) => {
+		const items = [...(wrap.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+		const at = items.indexOf(document.activeElement as HTMLElement);
+		if (e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			close();
+		} else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+			e.preventDefault();
+			items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+		}
+	};
+	const plain = acts.filter((a) => !a.risky);
+	const risky = acts.filter((a) => a.risky);
+	const item = (a: Act) =>
+		html`<button role="menuitem" class=${`mi${a.risky ? " risky" : ""}`} aria-disabled=${a.why ? "true" : undefined} title=${a.description ?? ""} onClick=${() => {
+			if (a.why) return;
+			setOpen(false);
+			onPick(a);
+		}}>${a.risky && icons.trash}<span>${a.label}</span>${a.why && html`<span class="why">${a.why}</span>`}</button>`;
+	return html`<div class="menu-wrap" ref=${wrap} onKeyDown=${onKey}>
+		<button ref=${button} class=${`btn quiet square${small ? " small" : ""}`} aria-haspopup="menu" aria-expanded=${open} aria-label=${label} title=${label} onClick=${() => setOpen(!open)}>${icons.more}</button>
+		${open &&
+		html`<div class="menu" role="menu" aria-label=${label}>
+			${plain.map(item)}
+			${risky.length > 0 && plain.length > 0 && html`<div class="sep" role="separator"></div>`}
+			${risky.map(item)}
+		</div>`}
+	</div>`;
+}
+
+/** Switch shows a state you can flip, such as tkt auto for a ticket. It
+ * shows what the board says, and while its command runs it spins and
+ * takes no second press, so it never claims a state tkt did not reach. */
+export function Switch({ s, g }: { s: SwitchDef; g: Go }) {
+	const busy = g.pressed.includes(s.cmd);
+	return html`<div class=${`switch-box${s.tone && !busy ? ` ${s.tone}` : ""}`}>
+		<button role="switch" class="switch" aria-checked=${s.on} aria-busy=${busy} disabled=${busy || g.link !== "open"} title=${s.cmd} onClick=${() => g.run(s.cmd)}>
+			<span class="sw-label">${s.label}</span>
+			<span class=${`track${s.on ? " on" : ""}${busy ? " busy" : ""}`} aria-hidden="true"><span class="thumb"></span></span>
+		</button>
+		<span class="note" aria-live="polite">${busy ? s.pending : s.note}</span>
+	</div>`;
 }
 
 /** RunButton sends a slash command. Until tkt answers it, or until the

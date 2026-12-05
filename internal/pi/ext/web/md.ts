@@ -36,7 +36,9 @@ export function md(text: string): string {
 	return marked.parse(text) as string;
 }
 
-/** mdStep renders a human verification step's text, keeping its lines. */
+/** mdStep renders a human verification step's text, or a review's
+ * summary, keeping its lines: "Expected:" and "Reviewed head:" go on lines
+ * of their own. */
 export function mdStep(text: string): string {
 	return stepMarked.parse(text) as string;
 }

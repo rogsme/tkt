@@ -5,7 +5,7 @@
 
 import { type Attention, choicesOf } from "../attention.ts";
 import { queueStopped } from "../board.ts";
-import { accepted, findings, resumeAuto, type Row } from "../model.ts";
+import { accepted, autoMode, findings, resumeAuto, type Row } from "../model.ts";
 
 /** Act is one button: cmd is the slash command it sends, tab the ticket's
  * tab it opens, and reply opens a box for what to tell the ticket's agent,
@@ -21,6 +21,11 @@ export interface Act {
 	/** risky marks a button that throws work away. It sits apart, at the
 	 * end of the row, and its command asks you to type the ticket's id. */
 	risky?: boolean;
+	/** ghost marks a button that only puts an item away, such as Dismiss. */
+	ghost?: boolean;
+	/** why says why the act does nothing now, such as "up to date" for a
+	 * sync; the More menu shows such an act greyed, with the reason. */
+	why?: string;
 }
 
 export type Tab = "message" | "pr" | "steps" | "diff" | "screen" | "history";
@@ -53,7 +58,7 @@ export function cardActs(a: Attention, row: Row | undefined): Act[] {
 			case "reply":
 				return { ...act, reply: true };
 			case "dismiss":
-				return { ...act, cmd: `/dismiss ${id}` };
+				return { ...act, cmd: `/dismiss ${id}`, ghost: !act.main };
 			case "check":
 				return { ...act, cmd: `/check ${id}` };
 			case "accept":
@@ -84,7 +89,9 @@ export function cardActs(a: Attention, row: Row | undefined): Act[] {
 }
 
 /** ticketActs are the buttons a ticket's view always has, for what its
- * state allows: the steps the board's keys take, and a few more. */
+ * state allows: the steps the board's keys take. Auto and Hold are
+ * switches (ticketSwitches), and the rarer acts sit in the More menu
+ * (moreActs). */
 export function ticketActs(r: Row): Act[] {
 	const id = r.ticket;
 	const out: Act[] = [];
@@ -95,15 +102,112 @@ export function ticketActs(r: Row): Act[] {
 	if (merged) out.push({ label: "Remove it", description: "Close its tabs and remove its worktree, once tkt done confirms the merge.", cmd: `/done ${id}`, main: true });
 	if (!merged && r.next?.kind === "command") out.push({ label: "Next step", description: r.next.text, cmd: `/next ${id}` });
 	if (!merged && !r.chore && r.next?.reason === "findings") out.push({ label: "Accept review", description: "Take the review's findings as they are, for the reason you give, and go on to human verification.", cmd: `/accept ${id}` });
-	if (!merged && (r.behind ?? 0) > 0) out.push({ label: "Sync the base", description: `${r.behind} commit${r.behind === 1 ? "" : "s"} behind.`, cmd: `/sync ${id}` });
-	if (!merged && !r.agent) out.push({ label: "Relaunch", description: "tkt resume relaunches its newest session.", cmd: `/relaunch ${id}` });
-	if (!merged && !r.chore) {
-		const on = r.auto?.running || r.auto?.wanted;
-		out.push(on ? { label: "Auto off", cmd: `/auto ${id} off` } : { label: "Auto on", description: "tkt auto drives it until it is reviewed clean.", cmd: `/auto ${id} on` });
-	}
-	if (!merged) out.push(r.hold ? { label: "Off hold", cmd: `/hold ${id} off` } : { label: "Hold", description: "tkt watch and tkt auto leave it alone.", cmd: `/hold ${id}` });
-	if (!merged) out.push({ label: "Drop", description: "Throw the ticket away, as when you started it by mistake: its tabs, worktree and branch, and your pull request. You type its id to confirm.", cmd: `/drop ${id}`, risky: true });
 	return out;
+}
+
+/** moreActs are the acts in a ticket's More menu. One that does nothing
+ * now stays in its place with the reason, so the menu does not shift
+ * and says why; Drop goes last, apart. A merged ticket has none. */
+export function moreActs(r: Row): Act[] {
+	const id = r.ticket;
+	if (r.phase === "merged" || r.phase === "closed") return [];
+	const behind = r.behind ?? null;
+	return [
+		{ label: "Relaunch the agent", description: "tkt resume relaunches its newest session.", cmd: `/relaunch ${id}`, why: r.agent ? "it runs" : r.phase === "queued" ? "waits for a slot" : undefined },
+		{ label: "Sync the base", description: behind ? `${behind} commit${behind === 1 ? "" : "s"} behind.` : undefined, cmd: `/sync ${id}`, why: behind === null ? "base unknown" : behind === 0 ? "up to date" : undefined },
+		{ label: `Drop ${id}...`, description: "Throw the ticket away, as when you started it by mistake: its tabs, worktree and branch, and your pull request. You type its id to confirm.", cmd: `/drop ${id}`, risky: true },
+	];
+}
+
+/** Switch is a state you turn on or off, such as tkt auto for a ticket:
+ * on says how it is now, cmd is the slash command that flips it, note says
+ * more of the state, and pending is what the switch says while cmd runs.
+ * tone colors the note: warn for a pause, bad for yolo. */
+export interface Switch {
+	key: "auto" | "hold";
+	label: string;
+	on: boolean;
+	cmd: string;
+	note: string;
+	pending: string;
+	tone?: "warn" | "bad";
+}
+
+/** pauseWords says why a tkt auto loop waits for you. */
+const pauseWords: Record<string, string> = {
+	round_limit: "paused at the round limit",
+	needs_you: "paused for you",
+	plan_awaits_approval: "waits for you to approve the plan",
+	bot_silent: "paused: the review bot is silent",
+	no_progress: "paused: no progress",
+	agent_missing: "paused: no agent",
+	sync_failed: "paused: the sync failed",
+};
+
+/** ticketSwitches are a ticket's Auto and Hold. Each shows the state the
+ * board says, so a switch flips only once tkt did it. A chore's run has
+ * no Auto, since tkt auto drives tickets only, and a merged ticket has
+ * neither. */
+export function ticketSwitches(r: Row): Switch[] {
+	const id = r.ticket;
+	if (r.phase === "merged" || r.phase === "closed") return [];
+	const out: Switch[] = [];
+	if (!r.chore) {
+		const a = r.auto;
+		const on = !!(a?.running || a?.wanted);
+		let note = "off";
+		let tone: Switch["tone"];
+		if (a && on) {
+			const mode = autoMode(a);
+			if (!a.running) [note, tone] = ["stalled: no loop drives it", "warn"];
+			else if (a.paused) [note, tone] = [pauseWords[a.paused] ?? `paused (${a.paused})`, "warn"];
+			else if (a.waiting === "slot") note = `${mode}, queued for a slot`;
+			else note = mode === "auto" ? "drives it" : mode === "auto-plan" ? "auto-plan: approves the plan too" : "yolo: merges with no person";
+			if (mode === "yolo" && !tone) tone = "bad";
+		}
+		out.push({ key: "auto", label: "Auto", on, cmd: on ? `/auto ${id} off` : `/auto ${id} on`, note, pending: on ? "turning off..." : "turning on...", tone });
+	}
+	const hold = !!r.hold;
+	out.push({ key: "hold", label: "Hold", on: hold, cmd: hold ? `/hold ${id} off` : `/hold ${id}`, note: hold ? "watch and auto leave it" : "off", pending: hold ? "releasing..." : "holding..." });
+	return out;
+}
+
+/** Badge is what a ticket's tab shows beside its name: a state, such as
+ * the checks passing, or what the diff adds and removes. */
+export interface Badge {
+	text?: string;
+	tone?: "ok" | "warn" | "bad" | "live";
+	dot?: boolean;
+	added?: number;
+	removed?: number;
+}
+
+/** tabBadge reads a tab's badge from the board's row, so a tab says what
+ * it holds before you open it. */
+export function tabBadge(r: Row, tab: Tab): Badge | undefined {
+	switch (tab) {
+		case "pr": {
+			const c = r.checks;
+			if (!r.pr || !c) return undefined;
+			const tone = c.failing.length > 0 || c.state === "failure" ? "bad" : c.pending > 0 || c.state === "pending" ? "warn" : "ok";
+			return { dot: true, tone };
+		}
+		case "steps": {
+			const v = r.verification?.verification;
+			if (v === "PASSED") return { text: "passed", tone: "ok" };
+			if (v === "FAILED") return { text: "failed", tone: "bad" };
+			if (v === "INCOMPLETE") return { text: "incomplete", tone: "warn" };
+			return undefined;
+		}
+		case "diff": {
+			const d = r.diff;
+			if (!d || (d.added === 0 && d.removed === 0)) return undefined;
+			return { added: d.added, removed: d.removed };
+		}
+		case "screen":
+			return r.agent?.status === "working" ? { dot: true, tone: "live" } : undefined;
+	}
+	return undefined;
 }
 
 /** queueActs are the buttons on an order in the merge queue: Skip on a

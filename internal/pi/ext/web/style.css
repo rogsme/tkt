@@ -715,74 +715,429 @@ code {
 	color: var(--on-accent);
 }
 
-.badge {
-	font-size: 0.72rem;
-	background: var(--line);
-	color: #000000;
-	border-radius: 999px;
-	padding: 0 6px;
-}
 
 /* Center: a ticket */
 
-.t-head h2 {
+.t-head {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.t-title-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 12px;
+}
+
+.t-id {
 	margin: 0;
-	font-size: 1.25rem;
-	color: var(--heading);
 	font-family: var(--mono);
+	font-size: var(--fs-xl);
 	font-weight: 500;
+	color: var(--heading);
 }
 
 .t-title {
-	font-family: var(--sans);
-	font-weight: 400;
-	color: var(--muted);
-	margin-left: 6px;
+	font-size: var(--fs-xl);
+	font-weight: 500;
+	color: var(--heading);
 }
 
 .facts {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 6px 14px;
-	font-size: 0.88rem;
+	gap: 4px 18px;
+	font-size: var(--fs-sm);
 	color: var(--muted);
-	margin: 6px 0;
+}
+
+.fact {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.fact.mono {
+	font-family: var(--mono);
+	font-size: var(--fs-xs);
+}
+
+.fact .sep {
+	color: var(--border-strong);
+}
+
+.dim,
+.fact.dim {
+	color: var(--dim);
+}
+
+.ok {
+	color: var(--success);
+}
+
+/* A dot is a state at a glance: checks passing, failing or running, or an
+   agent at work. */
+.dot {
+	display: inline-block;
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--dim);
+}
+
+.dot.ok {
+	background: var(--success);
+}
+
+.dot.bad {
+	background: var(--error);
+}
+
+.dot.warn {
+	background: var(--warning);
+}
+
+.dot.live {
+	background: var(--line);
+	animation: pulse 1.4s ease-in-out infinite;
+}
+
+.t-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 6px;
+}
+
+.t-acts {
+	flex: 1;
+	min-width: 0;
+}
+
+.t-acts .acts {
+	margin: 0;
 }
 
 .next {
-	margin: 4px 0;
-	font-size: 0.92rem;
+	margin: 2px 0 0;
+	font-size: var(--fs-sm);
+	color: var(--muted);
+}
+
+.next b {
+	font-weight: 600;
+	color: var(--fg);
+	margin-right: 4px;
+}
+
+/* A switch shows a state and flips it. The box holds its name, the
+   switch and a note on the state, such as why auto paused. */
+.switch-box {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	height: 32px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--raised);
+}
+
+.switch-box.bad {
+	background: var(--danger-bg);
+	border-color: color-mix(in srgb, var(--error) 35%, transparent);
+}
+
+.switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--fs-sm);
+	font-weight: 500;
+	color: var(--fg);
+	cursor: pointer;
+}
+
+.switch:disabled {
+	cursor: default;
+}
+
+.track {
+	position: relative;
+	display: inline-block;
+	flex: none;
+	width: 34px;
+	height: 20px;
+	border-radius: 999px;
+	border: 1px solid var(--border-strong);
+	background: var(--sunk);
+	transition:
+		background 0.15s,
+		border-color 0.15s;
+}
+
+.track.on {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+.switch-box.bad .track.on {
+	background: var(--error);
+	border-color: var(--error);
+}
+
+.thumb {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: var(--raised);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+	transition: left 0.15s;
+}
+
+.track.on .thumb {
+	left: 16px;
+	background: var(--on-accent);
+}
+
+.switch-box.bad .track.on .thumb {
+	background: var(--on-error);
+}
+
+/* While its command runs the thumb spins where it is: the board, not the
+   click, moves it. */
+.track.busy {
+	opacity: 0.75;
+}
+
+.track.busy .thumb {
+	border: 2px solid var(--dim);
+	border-top-color: transparent;
+	background: var(--raised);
+	animation: spin 0.7s linear infinite;
+}
+
+.switch-box .note {
+	font-size: var(--fs-xs);
+	color: var(--dim);
+	white-space: nowrap;
+}
+
+.switch-box.warn .note {
+	color: var(--warning);
+}
+
+.switch-box.bad .note {
+	color: var(--error);
+	font-weight: 500;
+}
+
+/* The More menu. */
+.menu-wrap {
+	position: relative;
+	display: inline-flex;
+}
+
+.menu {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 4px);
+	z-index: 15;
+	min-width: 240px;
+	padding: 5px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	background: var(--raised);
+	box-shadow: var(--shadow);
+}
+
+.mi {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 7px 10px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	font: inherit;
+	font-size: var(--fs-sm);
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.mi:hover,
+.mi:focus-visible {
+	background: var(--hover);
+	outline: none;
+}
+
+.mi svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+.mi.risky {
+	color: var(--error);
+}
+
+.mi[aria-disabled="true"] {
+	color: var(--dim);
+	cursor: default;
+}
+
+.mi .why {
+	margin-left: auto;
+	padding-left: 16px;
+	font-size: var(--fs-xs);
+	color: var(--dim);
+}
+
+.menu .sep {
+	height: 1px;
+	margin: 5px 4px;
+	background: var(--border);
+}
+
+/* What the ticket needs from you: a tinted panel in its kind's color. */
+.need {
+	margin: 14px 0 0;
+	padding: 12px 16px;
+	border: 1px solid var(--warn-bd);
+	border-radius: var(--radius-lg);
+	background: var(--warn-bg);
+}
+
+.need.ready,
+.need.merge,
+.need.merged,
+.need.unblocked,
+.need.chore {
+	border-color: color-mix(in srgb, var(--success) 30%, transparent);
+	background: var(--ok-bg);
+}
+
+.need.failed,
+.need.blocked {
+	border-color: color-mix(in srgb, var(--error) 30%, transparent);
+	background: var(--danger-bg);
+}
+
+.need-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 600;
+}
+
+.need-head svg {
+	width: 16px;
+	height: 16px;
+	color: var(--warning);
+}
+
+.need.ready .need-head svg,
+.need.merge .need-head svg,
+.need.merged .need-head svg,
+.need.unblocked .need-head svg,
+.need.chore .need-head svg {
+	color: var(--success);
+}
+
+.need.failed .need-head svg,
+.need.blocked .need-head svg {
+	color: var(--error);
+}
+
+.need p {
+	margin: 4px 0 10px;
+	color: var(--fg);
+}
+
+.need .acts {
+	margin: 0;
 }
 
 .tabs {
 	display: flex;
 	gap: 2px;
 	border-bottom: 1px solid var(--border);
-	margin: 10px 0 14px;
+	margin: 18px 0 16px;
 	overflow-x: auto;
 }
 
 .tabs button {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
 	font: inherit;
-	font-size: 0.92rem;
+	font-size: var(--fs-sm);
 	background: none;
 	border: none;
-	border-bottom: 3px solid transparent;
+	border-bottom: 2px solid transparent;
+	margin-bottom: -1px;
 	color: var(--muted);
-	padding: 6px 12px;
+	padding: 8px 12px;
 	cursor: pointer;
 	white-space: nowrap;
 }
 
 .tabs button.on {
 	color: var(--fg);
-	border-bottom-color: var(--line);
+	border-bottom-color: var(--accent);
 	font-weight: 500;
 }
 
 .tabs button:hover {
 	color: var(--fg);
+}
+
+.badge {
+	display: inline-flex;
+	align-items: center;
+	font-size: var(--fs-xs);
+	font-weight: 500;
+	line-height: 1.5;
+	border-radius: 999px;
+	padding: 0 7px;
+	background: var(--sunk);
+	color: var(--muted);
+}
+
+.badge.mono {
+	font-family: var(--mono);
+	background: none;
+	padding: 0;
+}
+
+.badge.ok {
+	background: var(--ok-bg);
+	color: var(--success);
+}
+
+.badge.bad {
+	background: var(--danger-bg);
+	color: var(--error);
+}
+
+.badge.warn {
+	background: var(--warn-bg);
+	color: var(--warning);
 }
 
 .meta {
@@ -2025,18 +2380,6 @@ select:focus {
 .btn.small.square {
 	width: 28px;
 	padding: 0;
-}
-
-/* A button that throws work away sits at the end of its row, apart from
-   the others, in red. */
-.acts .btn.risky {
-	margin-left: auto;
-	color: var(--error);
-}
-
-.acts .btn.risky:hover:not(:disabled) {
-	background: var(--danger-bg);
-	border-color: var(--error);
 }
 
 .hint {
