@@ -82,6 +82,35 @@ export function Reply({ ticket, g, done }: { ticket: string; g: Go; done?: () =>
 	</div>`;
 }
 
+/** svg draws a 24-unit stroke icon in the text's color. Icons stand for
+ * glyphs, since the page's text stays ASCII; each sits beside a word or
+ * carries a label, so none speaks for itself to a screen reader. */
+const svg = (body: unknown, fill = false) =>
+	html`<svg viewBox="0 0 24 24" fill=${fill ? "currentColor" : "none"} stroke=${fill ? "none" : "currentColor"} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+
+export const icons = {
+	more: svg(html`<circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" />`, true),
+	check: svg(html`<path d="m5 12 5 5 9-10" />`),
+	x: svg(html`<path d="M6 6l12 12M18 6 6 18" />`),
+	chevron: svg(html`<path d="m9 6 6 6-6 6" />`),
+	plus: svg(html`<path d="M12 5v14M5 12h14" />`),
+	copy: svg(html`<rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" />`),
+	search: svg(html`<circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />`),
+	external: svg(html`<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />`),
+	auto: svg(html`<path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" />`),
+	pause: svg(html`<path d="M9 6v12M15 6v12" />`),
+	yolo: svg(html`<path d="M13 2 4 14h7l-1 8 9-12h-7z" />`),
+	hold: svg(html`<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />`),
+	chat: svg(html`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />`),
+	alert: svg(html`<circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.5" />`),
+	trash: svg(html`<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />`),
+	send: svg(html`<path d="M12 19V5M5 12l7-7 7 7" />`),
+	panel: svg(html`<rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" />`),
+	sun: svg(html`<circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />`),
+	moon: svg(html`<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />`),
+	keys: svg(html`<rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />`),
+};
+
 /** Phase is a ticket's phase, colored by its board column. */
 export function Phase({ row }: { row: Row }) {
 	return html`<span class=${`phase ${columnOf(row).toLowerCase().replace(/\s+/g, "-")}`}>${phaseLabel(row.phase, row.chore)}</span>`;
