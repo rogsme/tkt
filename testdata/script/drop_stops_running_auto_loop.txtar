@@ -1,0 +1,54 @@
+# tkt drop signals a running tkt auto loop so it wakes out of a long sleep
+# and releases its auto lock before the worktree goes, instead of lingering
+# and blocking a new tkt auto start on the same ticket.
+env 'FAKE_HERDR_SCREEN=1. Do it.\nStatus: AWAITING_APPROVAL'
+exec tkt auto ACM-12 --poll 10m &
+env WT=$FAKE_WT_ROOT/ACM-12
+waitfile $WT/.git
+waitstate $WT auto on
+waitstate $WT auto_pause plan_awaits_approval
+
+exec tkt drop ACM-12 --yes
+! stderr 'has not stopped yet'
+! exists $WT
+
+# Starting the ticket again through tkt auto works at once, with no lingering
+# auto_running lock.
+exec tkt auto ACM-12 --once --dry-run --json
+envelope '.result.did | [.action, .reason]' '["start",""]'
+exec tkt auto ACM-12 --once --json
+envelope '.result.did.action' start
+exists $WT
+
+# tkt auto --stop also stops a loop that has no worktree yet, such as one
+# waiting on a status page incident, and frees its lock.
+mkdir $HOME/.config/tkt
+expand $WORK/config.toml
+cp $WORK/config.toml $HOME/.config/tkt/config.toml
+mkdir $WORK/github/api/v2
+cp $WORK/outage.json $WORK/github/api/v2/summary.json
+exec tkt watch &
+waitfile $REPO/.git/tkt/status
+exec tkt auto ACM-13 --poll 10m &
+waitfile $REPO/.git/tkt/queued/ACM-13
+exec tkt auto ACM-13 --stop --json
+envelope '.result.stop' stopped
+! exists $REPO/.git/tkt/queued/ACM-13
+exec tkt watch --stop
+exec tkt auto ACM-13 --once --dry-run --json
+envelope '.result.did.action' start
+
+# A detached tkt auto --notify that fails to start notifies through herdr
+# instead of dying silently.
+realgit -C $REPO branch ACM-14
+resetlog
+! exec tkt auto ACM-14 --notify --poll 10m
+logged herdr notification show 'ACM-14: auto failed'
+
+-- config.toml --
+[status.github]
+page = "file://$WORK/github"
+components = ["Actions"]
+-- outage.json --
+{"page": {"name": "GitHub"}, "status": {"indicator": "major", "description": "Major System Outage"},
+ "components": [{"name": "Actions", "status": "major_outage"}], "incidents": []}
