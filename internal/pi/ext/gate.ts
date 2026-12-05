@@ -4,8 +4,10 @@
 // address. So every request names the server by localhost or an address,
 // never another name, a request from a page names the same origin it
 // asks, and the token tkt web puts in the address goes into a cookie that
-// every request after must carry. It imports nothing, so node --test
-// covers it.
+// every request after must carry. The cookie lasts as long as a browser
+// lets it, and the token stays the same from chat to chat, so a bookmark
+// of the bare address, or the page on a phone's home screen, keeps
+// working. It imports nothing, so node --test covers it.
 
 /** Knock is what the gate reads from a request. */
 export interface Knock {
@@ -30,16 +32,24 @@ export function cookieName(port: number): string {
 	return `tkt_${port}`;
 }
 
+/** cookieAge is 400 days, the longest Chrome keeps a cookie. */
+export const cookieAge = 400 * 24 * 60 * 60;
+
+/** open are the files a browser fetches without the cookie to install the
+ * page on a home screen. They hold no secret. */
+const open = /^\/(manifest\.webmanifest|app\/icon-\d+(-maskable)?\.png)$/;
+
 export function gate(k: Knock, port: number, token: string): Verdict {
 	const host = k.host?.toLowerCase() ?? "";
 	if (!ownHost(host, port)) return { pass: false, status: 403, reason: "this server answers only its own address" };
 	if (k.origin !== null && k.origin.toLowerCase() !== `http://${host}`) return { pass: false, status: 403, reason: "this server answers only its own page" };
+	if (k.method === "GET" && open.test(k.path)) return { pass: true };
 	if (k.path === "/health") return k.authorization !== null && same(k.authorization, `Bearer ${token}`) ? { pass: true } : { pass: false, status: 401, reason: "no token" };
 	// The token moves from the address into a cookie, and the address
 	// loses it, so it stays out of the browser's history.
 	if (k.method === "GET" && k.path === "/" && k.token !== null) {
 		if (!same(k.token, token)) return { pass: false, status: 401, reason: "the token is not this chat's: run tkt web for a fresh address" };
-		return { pass: false, status: 303, location: "/", setCookie: `${cookieName(port)}=${token}; Path=/; HttpOnly; SameSite=Strict` };
+		return { pass: false, status: 303, location: "/", setCookie: `${cookieName(port)}=${token}; Path=/; Max-Age=${cookieAge}; HttpOnly; SameSite=Strict` };
 	}
 	const got = cookieOf(k.cookie, cookieName(port));
 	if (got === undefined || !same(got, token)) return { pass: false, status: 401, reason: "open this page with tkt web, or /web in the chat" };

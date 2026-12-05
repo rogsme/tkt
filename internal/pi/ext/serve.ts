@@ -39,6 +39,14 @@ const shared = new Set(["model.ts", "attention.ts", "board.ts", "report.ts"]);
 /** maxMessage bounds what a page may send at once, images included. */
 const maxMessage = 32 << 20;
 
+/** types are what the page's directories serve, by file name. */
+const types: [RegExp, string][] = [
+	[/\.css$/, "text/css"],
+	[/\.(ts|js)$/, "text/javascript"],
+	[/\.png$/, "image/png"],
+	[/\.webmanifest$/, "application/manifest+json"],
+];
+
 const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 
 /** Site is what one server serves: the mirror its pages join, the token
@@ -66,23 +74,23 @@ export interface Site {
 /** servePage starts a server for a site on port, or any free port with 0.
  * It throws when the port is taken. */
 export function servePage(port: number, site: Site): BunServer {
-	const js = new Map<string, string>();
+	const js = new Map<string, string | Uint8Array>();
 	const mounts: [string, string][] = [["/app/", pageDir], ...Object.entries(site.mounts ?? {})];
 	const asset = (rel: string, dir: string): Response => {
-		const type = rel.endsWith(".css") ? "text/css" : /\.(ts|js)$/.test(rel) ? "text/javascript" : "";
+		const type = types.find(([re]) => re.test(rel))?.[1] ?? "";
 		if (!type || !/^[\w./-]+$/.test(rel) || rel.split("/").some((p) => p === "" || p === "." || p === "..")) return new Response(null, { status: 404, headers });
 		const file = join(dir, rel);
 		let body = js.get(file);
 		if (body === undefined) {
 			try {
-				body = readFileSync(file, "utf8");
+				body = readFileSync(file, type === "image/png" ? undefined : "utf8");
 			} catch {
 				return new Response(null, { status: 404, headers });
 			}
-			if (rel.endsWith(".ts")) body = new Bun.Transpiler({ loader: "ts" }).transformSync(body);
+			if (rel.endsWith(".ts")) body = new Bun.Transpiler({ loader: "ts" }).transformSync(body as string);
 			if (!site.fresh) js.set(file, body);
 		}
-		return new Response(body, { headers: { ...headers, "content-type": `${type}; charset=utf-8` } });
+		return new Response(body, { headers: { ...headers, "content-type": type === "image/png" ? type : `${type}; charset=utf-8` } });
 	};
 	const fetch = (req: Request, server: BunServer): Response | undefined => {
 		const url = new URL(req.url);
@@ -99,6 +107,9 @@ export function servePage(port: number, site: Site): BunServer {
 		}
 		if (req.method !== "GET") return new Response(null, { status: 405, headers });
 		if (url.pathname === "/") return index(server.port, h.get("host")!);
+		// A browser installs the page from the manifest at the root, so its
+		// scope is the whole site.
+		if (url.pathname === "/manifest.webmanifest") return asset("manifest.webmanifest", pageDir);
 		for (const [prefix, dir] of mounts) if (url.pathname.startsWith(prefix)) return asset(url.pathname.slice(prefix.length), dir);
 		// The page imports these as ../model.ts and the like, as the
 		// extension's tests do.
@@ -112,7 +123,7 @@ export function servePage(port: number, site: Site): BunServer {
 		if (site.mirror.theme) html = html.replace("<html lang=\"en\">", `<html lang="en" data-theme="${site.mirror.theme}">`);
 		if (site.head) html = html.replace("</head>", `${site.head}\n</head>`);
 		const self = `http://127.0.0.1:${port} http://localhost:${port} ws://127.0.0.1:${port} ws://localhost:${port} http://${host} ws://${host}`;
-		const csp = `default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ${self}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+		const csp = `default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ${self}; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 		return new Response(html, { headers: { ...headers, "content-type": "text/html; charset=utf-8", "content-security-policy": csp } });
 	};
 	return Bun.serve({
