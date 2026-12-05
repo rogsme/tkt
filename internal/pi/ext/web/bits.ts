@@ -50,7 +50,7 @@ export function ActButtons({ acts, ticket, g, small = false, max = 0 }: { acts: 
 /** More is the menu behind a "..." button. An act with a why stays in it,
  * greyed, with the reason, and does nothing; a risky act goes last, under
  * a line. Arrows move, Escape closes, and a click outside closes it. */
-export function More({ acts, onPick, small = false, label = "More actions" }: { acts: Act[]; onPick: (a: Act) => void; small?: boolean; label?: string }) {
+export function More({ acts, onPick, small = false, label = "More actions", icon }: { acts: Act[]; onPick: (a: Act) => void; small?: boolean; label?: string; icon?: unknown }) {
 	const [open, setOpen] = useState(false);
 	const wrap = useRef<HTMLDivElement | null>(null);
 	const button = useRef<HTMLButtonElement | null>(null);
@@ -60,8 +60,10 @@ export function More({ acts, onPick, small = false, label = "More actions" }: { 
 		const away = (e: MouseEvent) => {
 			if (!wrap.current?.contains(e.target as Node)) setOpen(false);
 		};
-		addEventListener("mousedown", away);
-		return () => removeEventListener("mousedown", away);
+		// pointerdown, not mousedown: a tap on a phone sends both, but a
+		// browser may send the mouse event late or not at all.
+		addEventListener("pointerdown", away);
+		return () => removeEventListener("pointerdown", away);
 	}, [open]);
 	const close = () => {
 		setOpen(false);
@@ -88,7 +90,7 @@ export function More({ acts, onPick, small = false, label = "More actions" }: { 
 			onPick(a);
 		}}>${a.risky && icons.trash}<span>${a.label}</span>${a.why && html`<span class="why">${a.why}</span>`}</button>`;
 	return html`<div class="menu-wrap" ref=${wrap} onKeyDown=${onKey}>
-		<button ref=${button} class=${`btn quiet square${small ? " small" : ""}`} aria-haspopup="menu" aria-expanded=${open} aria-label=${label} title=${label} onClick=${() => setOpen(!open)}>${icons.more}</button>
+		<button ref=${button} class=${`btn quiet square${small ? " small" : ""}`} aria-haspopup="menu" aria-expanded=${open} aria-label=${label} title=${label} onClick=${() => setOpen(!open)}>${icon ?? icons.more}</button>
 		${open &&
 		html`<div class="menu" role="menu" aria-label=${label}>
 			${plain.map(item)}
@@ -197,6 +199,9 @@ export const icons = {
 	pause: svg(html`<path d="M9 6v12M15 6v12" />`),
 	yolo: svg(html`<path d="M13 2 4 14h7l-1 8 9-12h-7z" />`),
 	hold: svg(html`<rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />`),
+	list: svg(html`<path d="M4 6h16M4 12h16M4 18h16" />`),
+	board: svg(html`<rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />`),
+	ticket: svg(html`<path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5M10 13h6M10 17h6" />`),
 	chat: svg(html`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />`),
 	alert: svg(html`<circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16.5v.5" />`),
 	trash: svg(html`<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />`),

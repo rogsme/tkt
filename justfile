@@ -29,6 +29,10 @@ install dir=env("TKT_INSTALL_DIR", home_directory() / ".local/bin"): fetch-pi
 play *args:
     bun internal/pi/ext/play/main.ts {{ args }}
 
+# Draw the web page's home-screen icons from icon.svg and icon-maskable.svg.
+icons:
+    cd internal/pi/ext/web && rsvg-convert -w 192 -h 192 icon.svg -o icon-192.png && rsvg-convert -w 512 -h 512 icon.svg -o icon-512.png && rsvg-convert -w 512 -h 512 icon-maskable.svg -o icon-512-maskable.png
+
 # Download pi for this system, or for SYSTEMS such as linux/arm64, and check it against pi.lock.
 fetch-pi *systems:
     go run ./internal/pi/fetch {{ systems }}

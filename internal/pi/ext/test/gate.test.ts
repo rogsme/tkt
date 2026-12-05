@@ -37,10 +37,23 @@ test("without the cookie, or with another chat's, the page says to open it with 
 });
 
 test("the token in the address becomes a cookie, and the address loses it", () => {
-	assert.deepEqual(gate(knock({ cookie: null, token }), port, token), { pass: false, status: 303, location: "/", setCookie: `tkt_4310=${token}; Path=/; HttpOnly; SameSite=Strict` });
+	assert.deepEqual(gate(knock({ cookie: null, token }), port, token), { pass: false, status: 303, location: "/", setCookie: `tkt_4310=${token}; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict` });
 	assert.equal((gate(knock({ cookie: null, token: "wrong" }), port, token) as { status: number }).status, 401);
 	// Only the page itself takes a token; anything else needs the cookie.
 	assert.equal((gate(knock({ cookie: null, token, path: "/app/app.ts" }), port, token) as { status: number }).status, 401);
+});
+
+test("the manifest and its icons pass without the cookie, on this server's own address only", () => {
+	for (const path of ["/manifest.webmanifest", "/app/icon-192.png", "/app/icon-512.png", "/app/icon-512-maskable.png"]) {
+		assert.deepEqual(gate(knock({ path, cookie: null }), port, token), { pass: true }, path);
+	}
+	assert.equal((gate(knock({ path: "/manifest.webmanifest", cookie: null, host: `git.example.com:${port}` }), port, token) as { status: number }).status, 403);
+	assert.equal((gate(knock({ path: "/manifest.webmanifest", cookie: null, origin: "http://evil.example.com" }), port, token) as { status: number }).status, 403);
+	// Nothing else does: the page, its scripts and the socket keep the cookie.
+	for (const path of ["/", "/ws", "/app/app.ts", "/app/icon-192.png.ts", "/app/icons/192.png"]) {
+		assert.equal((gate(knock({ path, cookie: null }), port, token) as { status: number }).status, 401, path);
+	}
+	assert.equal((gate(knock({ path: "/manifest.webmanifest", cookie: null, method: "POST" }), port, token) as { status: number }).status, 401);
 });
 
 test("tkt web asks /health with the token as a bearer", () => {

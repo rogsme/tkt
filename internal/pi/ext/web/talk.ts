@@ -69,7 +69,7 @@ function ItemView({ it, live = false }: { it: Item; live?: boolean }) {
 
 /** Composer is where you type. Enter sends, Shift+Enter starts a new line,
  * a pasted image goes with the message, and / offers the commands. */
-export function Composer({ s, send }: { s: State; send: Send }) {
+export function Composer({ s, send, shown }: { s: State; send: Send; shown: boolean }) {
 	const [text, setText] = useState("");
 	const [images, setImages] = useState<(Image & { url: string })[]>([]);
 	const [pick, setPick] = useState(0);
@@ -79,9 +79,11 @@ export function Composer({ s, send }: { s: State; send: Send }) {
 	useLayoutEffect(() => {
 		const el = area.current;
 		if (!el) return;
+		// A hidden pane measures nothing, as the chat on a phone until you
+		// open it, so the field fits its text again once it shows.
 		el.style.height = "auto";
-		el.style.height = `${el.scrollHeight + 2}px`;
-	}, [text]);
+		if (el.scrollHeight > 0) el.style.height = `${el.scrollHeight + 2}px`;
+	}, [text, shown]);
 	useEffect(() => setPick(0), [offers.length]);
 
 	const submit = () => {
