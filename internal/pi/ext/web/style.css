@@ -208,11 +208,21 @@ body {
 	flex: 1;
 }
 
-/* The header's views: the board, then the repository's. */
+.top h1,
+.top .chip,
+.top .status {
+	white-space: nowrap;
+}
+
+/* The header's views: the board, then the repository's. They scroll
+   rather than wrap when the header runs short. */
 .top .views {
 	display: flex;
 	gap: 2px;
 	margin-left: 12px;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: none;
 }
 
 .top .views a {
@@ -3250,7 +3260,7 @@ kbd {
 	color: var(--muted);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1280px) {
 	.find {
 		min-width: 0;
 	}

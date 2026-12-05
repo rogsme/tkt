@@ -323,7 +323,7 @@ function Top({ s, g, nav, dispatch, chat, setChat, find, keys }: { s: State; g: 
 			})}
 		</nav>
 		<span class="spacer"></span>
-		<button class="find" onClick=${find} title="Find a ticket, an action, a command or a view">${icons.search}<span>Find</span><kbd>Ctrl K</kbd></button>
+		<button class="find" onClick=${find} aria-label="Find" title="Find a ticket, an action, a command or a view (Ctrl+K)">${icons.search}<span>Find</span><kbd>Ctrl K</kbd></button>
 		${w && html`<span class=${`chip watch-${w}`} title="tkt watch keeps tickets moving: it syncs bases, fixes checks and carries out merge orders"><span class="dot"></span>watch ${w}</span>`}
 		${state && html`<span class="status" title="the model in the chat"><span class=${`dot ${s.busy ? "busy" : "on"}`}></span>model ${state}</span>`}
 		<button class="btn quiet square" onClick=${() => setChat(!chat)} aria-pressed=${chat} title=${chat ? "Hide the chat" : "Show the chat"} aria-label=${chat ? "Hide the chat" : "Show the chat"}>
