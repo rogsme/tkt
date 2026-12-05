@@ -207,6 +207,51 @@ export const icons = {
 	keys: svg(html`<rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />`),
 };
 
+/** copyText puts text on the clipboard. The page may be served on the
+ * network over plain http, which is not a secure context, so
+ * navigator.clipboard is missing there: a hidden textarea and execCommand
+ * do it instead. */
+export async function copyText(text: string): Promise<boolean> {
+	try {
+		if (navigator.clipboard && isSecureContext) {
+			await navigator.clipboard.writeText(text);
+			return true;
+		}
+	} catch {
+		// Refused: try the old way.
+	}
+	const area = document.createElement("textarea");
+	area.value = text;
+	area.setAttribute("readonly", "");
+	area.style.position = "fixed";
+	area.style.opacity = "0";
+	document.body.appendChild(area);
+	area.select();
+	try {
+		return document.execCommand("copy");
+	} catch {
+		return false;
+	} finally {
+		area.remove();
+	}
+}
+
+/** copiedMs is how long a copy button says Copied. */
+export const copiedMs = 1500;
+
+/** CopyButton copies text, and says so for a moment. A copy changes
+ * nothing in tkt, so it sends no command. */
+export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+	const [state, setState] = useState<"" | "copied" | "failed">("");
+	const copy = async () => {
+		setState((await copyText(text)) ? "copied" : "failed");
+		setTimeout(() => setState(""), copiedMs);
+	};
+	return html`<button type="button" class=${`copy${state ? ` ${state}` : ""}`} aria-label=${label} title=${label} onClick=${copy} disabled=${!text}>
+		${state === "copied" ? icons.check : icons.copy}<span class="copied" aria-live="polite">${state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : ""}</span>
+	</button>`;
+}
+
 /** Phase is a ticket's phase, colored by its board column. */
 export function Phase({ row }: { row: Row }) {
 	return html`<span class=${`phase ${columnOf(row).toLowerCase().replace(/\s+/g, "-")}`}>${phaseLabel(row.phase, row.chore)}</span>`;
@@ -221,7 +266,7 @@ export function Failure({ env }: { env: Envelope }) {
 	const e = env.error;
 	return html`<div class="failure">
 		<div>${e?.message ?? "tkt failed."}</div>
-		${e?.hint && html`<div class="hint">Next: <code>${e.hint}</code></div>`}
+		${e?.hint && html`<div class="hint">Next: <code>${e.hint}</code> <${CopyButton} text=${e.hint} label="Copy the command" /></div>`}
 	</div>`;
 }
 

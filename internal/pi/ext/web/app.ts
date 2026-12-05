@@ -9,7 +9,7 @@ import type { Dialog, Theme, ToPage } from "../mirror.ts";
 import { type Incident, incidentText, typedMatches } from "../model.ts";
 import { type Mark, tally } from "../report.ts";
 import { hashOf, type Nav, navOf, type Tab, type View } from "./acts.ts";
-import { type Go, icons, RunButton, useStored } from "./bits.ts";
+import { copiedMs, copyText, type Go, icons, RunButton, useStored } from "./bits.ts";
 import { Left } from "./left.ts";
 import { md, mdStep } from "./md.ts";
 import { dropAll, type Send, settle } from "./query.ts";
@@ -396,5 +396,22 @@ function ToastView({ t, dispatch }: { t: State["toasts"][number]; dispatch: (e: 
 	}, []);
 	return html`<div class=${`toast ${t.level}`} title=${t.full ?? ""} onClick=${() => dispatch({ t: "dismiss", id: t.id })}>${t.text}</div>`;
 }
+
+// A code block's copy button comes in markdown's HTML, with no handler
+// of its own (md.ts), so one listener serves them all.
+document.addEventListener("click", async (e) => {
+	const button = (e.target as Element | null)?.closest?.(".code-block > .copy");
+	if (!(button instanceof HTMLButtonElement)) return;
+	const code = button.parentElement?.querySelector("pre code");
+	const ok = await copyText(code?.textContent ?? "");
+	const said = button.querySelector(".copied");
+	button.classList.toggle("copied", ok);
+	button.classList.toggle("failed", !ok);
+	if (said) said.textContent = ok ? "Copied" : "Copy failed";
+	setTimeout(() => {
+		button.classList.remove("copied", "failed");
+		if (said) said.textContent = "";
+	}, copiedMs);
+});
 
 render(html`<${App} />`, document.getElementById("app")!);

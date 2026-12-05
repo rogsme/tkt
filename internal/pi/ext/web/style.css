@@ -2986,3 +2986,82 @@ select:focus {
 	display: block;
 	margin-bottom: 6px;
 }
+
+/* A code block's copy button sits in its corner, and shows on hover or
+   focus; on a screen with no hover it always shows. */
+.code-block {
+	position: relative;
+}
+
+.code-block > .copy {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	opacity: 0;
+	transition: opacity 0.12s;
+}
+
+.code-block:hover > .copy,
+.code-block > .copy:focus-visible,
+.code-block > .copy.copied,
+.code-block > .copy.failed {
+	opacity: 1;
+}
+
+@media (hover: none) {
+	.code-block > .copy {
+		opacity: 1;
+	}
+}
+
+.copy {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 26px;
+	min-width: 26px;
+	padding: 0 6px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--raised);
+	color: var(--muted);
+	font: inherit;
+	font-size: var(--fs-xs);
+	cursor: pointer;
+	vertical-align: middle;
+}
+
+.copy:hover:not(:disabled) {
+	color: var(--fg);
+	border-color: var(--border-strong);
+}
+
+.copy:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.copy svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+.copy.copied {
+	color: var(--success);
+	border-color: color-mix(in srgb, var(--success) 40%, transparent);
+}
+
+.copy.failed {
+	color: var(--error);
+}
+
+.copy .copied:empty {
+	display: none;
+}
+
+.line-out .copy {
+	align-self: center;
+	height: 32px;
+	min-width: 32px;
+}

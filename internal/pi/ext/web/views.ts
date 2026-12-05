@@ -8,7 +8,7 @@ import type { Board } from "../mirror.ts";
 import { ago, type ChoresResult, type PresetsResult, since, type SuggestResult } from "../model.ts";
 import { local, type StatsResult } from "../report.ts";
 import { anyModel, type Mode, startLine, suggestLine } from "./acts.ts";
-import { Failure, type Go, Loading, Md, RunButton } from "./bits.ts";
+import { CopyButton, Failure, type Go, Loading, Md, RunButton } from "./bits.ts";
 import { Marks } from "./left.ts";
 import { useQuery } from "./query.ts";
 import { html, useState } from "./vendor/preact.js";
@@ -57,6 +57,7 @@ export function BoardView({ board, g, now }: { board?: Board; g: Go; now: number
 function Line({ line, g, label, onSent, danger }: { line: string; g: Go; label: string; onSent?: () => void; danger?: boolean }) {
 	return html`<div class="line-out">
 		<code>${line || " "}</code>
+		<${CopyButton} text=${line} label="Copy the line" />
 		<${RunButton} g=${g} cmd=${line} cls=${danger ? "btn danger" : "btn"} title="" onSent=${onSent}>${label}<//>
 	</div>`;
 }

@@ -4,7 +4,7 @@
 
 import type { Item } from "../chat.ts";
 import type { Image } from "../mirror.ts";
-import { icons } from "./bits.ts";
+import { CopyButton, icons } from "./bits.ts";
 import { md } from "./md.ts";
 import type { Send } from "./query.ts";
 import { completions, type State } from "./state.ts";
@@ -54,7 +54,7 @@ function ItemView({ it, live = false }: { it: Item; live?: boolean }) {
 			const state = !it.done ? "running" : it.error ? "failed" : "";
 			return html`<details class=${`tool${it.error ? " failed" : ""}`}>
 				<summary><span class="name">${it.name}</span> ${it.args} ${state && html`<span class="state">${state}</span>`}</summary>
-				${it.done && html`<pre>${it.result || "(no output)"}</pre>`}
+				${it.done && html`<div class="code-block">${it.result && html`<${CopyButton} text=${it.result} label="Copy the output" />`}<pre>${it.result || "(no output)"}</pre></div>`}
 			</details>`;
 		}
 		case "note":
