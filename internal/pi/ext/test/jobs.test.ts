@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { doneText, Jobs } from "../jobs.ts";
+import { autoArgs, autoEnv, autoFailure, doneText, Jobs, reasonOf, startReply } from "../jobs.ts";
 import type { Envelope } from "../model.ts";
 
 const ok: Envelope = { ok: true, command: "x", warnings: [] };
@@ -84,4 +84,38 @@ test("a job that went through gives a notice, and one that reports itself gives 
 	assert.equal(doneText(sync, { ...ok, ok: false }), "");
 	assert.equal(doneText({ ...sync, quiet: true }, ok), "");
 	assert.equal(doneText({ ...sync, then: () => {} }, ok), "");
+});
+
+test("autoArgs and autoEnv match Go's tkt auto launch", () => {
+	assert.deepEqual(autoArgs("ACM-12", false), ["auto", "ACM-12"]);
+	assert.deepEqual(autoArgs("ACM-12", true, "fast", false, ["--once", "--dry-run"]), ["auto", "ACM-12", "--auto-plan", "--as", "fast", "--once", "--dry-run"]);
+	assert.deepEqual(autoArgs("ACM-12", true, "fast", true, ["--notify", "--json"]), ["auto", "ACM-12", "--yolo", "--as", "fast", "--notify", "--json"]);
+	assert.deepEqual(
+		autoEnv({ PATH: "/bin", HERDR_ENV: "1", HERDR_WORKSPACE_ID: "w1", HERDR_PANE_ID: "w1:p1", HERDR_TAB_ID: "w1:t1", EMPTY: undefined }),
+		{ PATH: "/bin", HERDR_ENV: "1", HERDR_WORKSPACE_ID: "w1" },
+	);
+});
+
+test("autoFailure reports real errors and stays quiet on clean or stopped exits", () => {
+	const errEnv = (code: string, message: string, hint = "") => JSON.stringify({ ok: false, command: "auto", warnings: [], error: { code, exit: 4, message, hint, details: {} } });
+	assert.equal(autoFailure(0, null, JSON.stringify(ok), ""), undefined);
+	assert.equal(autoFailure(null, "SIGTERM", "", ""), undefined);
+	assert.equal(autoFailure(5, null, errEnv("interrupted", "tkt was interrupted"), ""), undefined);
+	assert.equal(autoFailure(4, null, errEnv("auto_stopped", "tkt auto stopped ACM-12: needs_you"), ""), undefined);
+	assert.equal(
+		autoFailure(4, null, errEnv("auto_running", "a tkt auto loop already drives ACM-12", "tkt auto ACM-12 --stop stops it"), ""),
+		"a tkt auto loop already drives ACM-12. Next: tkt auto ACM-12 --stop stops it.",
+	);
+	assert.equal(autoFailure(1, null, "", "line 1\nline 2\nline 3\nline 4\n"), "line 2 line 3 line 4.");
+	assert.equal(autoFailure(2, null, "", ""), "tkt auto exited 2.");
+	assert.equal(reasonOf({ ok: false, command: "auto", warnings: [], error: { code: "unknown_preset", exit: 2, message: "no preset 'bad'", hint: "tkt presets", details: {} } }), "no preset 'bad'. Next: tkt presets.");
+});
+
+test("startReply distinguishes queued, refused and mixed batches", () => {
+	assert.match(startReply(["ACM-12"], [], "auto", "fast"), /^Queued: ACM-12 starting on fast in auto\./);
+	assert.equal(startReply([], ["ACM-12: a tkt auto loop already drives ACM-12."], "auto", "fast"), "Nothing started: ACM-12: a tkt auto loop already drives ACM-12.");
+	assert.match(
+		startReply(["ACM-12"], ["ACM-13: branch exists."], "auto-plan"),
+		/^Queued: ACM-12 starting in auto-plan\.[\s\S]*\nNot started: ACM-13: branch exists\.$/,
+	);
 });

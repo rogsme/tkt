@@ -120,7 +120,7 @@ export function registerTools(pi: ExtensionAPI, hub: Hub): void {
 			}
 			const pick = await act.pickPreset(hub, ctx, ids, p.as ?? "");
 			if (pick.stop) return text(pick.stop);
-			return text(act.start(hub, ids, mode, pick.as));
+			return text(await act.start(hub, ids, mode, pick.as));
 		},
 	});
 

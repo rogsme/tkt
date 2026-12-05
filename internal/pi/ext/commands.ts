@@ -66,7 +66,7 @@ export function registerCommands(pi: ExtensionAPI, hub: Hub, web: Web): void {
 			// The preset question names the tickets, so it stands in for the
 			// plain one too.
 			if (mode !== "yolo" && !pick.asked && all.length > 1 && !(await confirm(ctx, `Start ${all.join(", ")}?`, "Each ticket starts in its own tab."))) return;
-			say(act.start(hub, all, mode, pick.as));
+			say(await act.start(hub, all, mode, pick.as));
 		},
 	});
 

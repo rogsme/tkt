@@ -5,6 +5,7 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Attention, choicesOf } from "./attention.ts";
 import { type Hub, reasonOf } from "./hub.ts";
+import { autoArgs, type StartMode, startReply } from "./jobs.ts";
 import { type ChoresResult, choresText, type Envelope, type MergeResult, mergeText, confirmedAt, type IncidentsResult, incidentText, presetOptions, presetQuestion, type PresetsResult, stepText, type SuggestResult, type UpdateResult, verifiedAt, type Verification, versionText } from "./model.ts";
 import { fixPrompt, type HistoryResult, historyText, marked, statsText, stepsText, tally, type Mark, type StatsResult, type Waiver, withEvidence } from "./report.ts";
 import { ask, checklist, confirm, editor, input, typed } from "./dialog.ts";
@@ -13,27 +14,32 @@ import { peek, type Step } from "./ui.ts";
 /** Mode is how a ticket starts: manual drives nothing; auto, the default,
  * has tkt auto take over once you approve the plan; auto-plan also
  * approves the plan; yolo also merges, with nobody watching. */
-export type Mode = "manual" | "auto" | "auto-plan" | "yolo";
+export type Mode = StartMode;
 
 /** start starts tickets in the background: manual ones with tkt start,
- * the others with a tkt auto loop that starts the ticket itself. as picks
- * a preset from config.toml or the .tkt files, such as one that runs another model. */
-export function start(hub: Hub, ids: string[], mode: Mode, as = ""): string {
-	for (const id of ids) {
-		if (mode === "manual") hub.add({ ticket: id, label: "start", args: ["start", id, "--manual", ...(as ? ["--as", as] : [])] });
-		else hub.startAuto(id, mode === "auto-plan", as, mode === "yolo");
+ * the others with a tkt auto loop that starts the ticket itself. For auto
+ * modes it runs a dry run first, so a refusal such as a loop already
+ * driving the ticket or an unknown preset fails here instead of inside a
+ * detached process. as picks a preset from config.toml or the .tkt files,
+ * such as one that runs another model. */
+export async function start(hub: Hub, ids: string[], mode: Mode, as = ""): Promise<string> {
+	if (mode === "manual") {
+		for (const id of ids) hub.add({ ticket: id, label: "start", args: ["start", id, "--manual", ...(as ? ["--as", as] : [])] });
+		return startReply(ids, [], mode, as);
 	}
-	const list = ids.join(", ");
-	const on = as ? ` on ${as}` : "";
-	switch (mode) {
-		case "auto-plan":
-			return `Queued: ${list} starting${on} in auto-plan. tkt approves the plan and drives each ticket until it is reviewed clean; the board shows when one needs you.`;
-		case "auto":
-			return `Queued: ${list} starting${on} in auto. The board shows each plan when it is ready; after you approve it, tkt drives the ticket until it is ready for human verification.`;
-		case "yolo":
-			return `Queued: ${list} starting${on} in yolo. tkt carries each ticket to the merge with nobody watching; the board shows when one needs you, and the plan and pull request list the assumptions its agents made.`;
-	}
-	return `Queued: ${list} starting${on}, manual. The board shows each plan when it is ready, and you drive each step.`;
+	const approvePlan = mode === "auto-plan";
+	const yolo = mode === "yolo";
+	const checks = await Promise.all(
+		ids.map(async (id) => {
+			if (hub.isStarting(id)) return { id, refused: `${id} is already starting.` };
+			const env = await hub.tkt(autoArgs(id, approvePlan, as, yolo, ["--once", "--dry-run"]));
+			return env.ok ? { id } : { id, refused: failure(id, env) };
+		}),
+	);
+	const ok = checks.filter((c) => !c.refused).map((c) => c.id);
+	const refused = checks.filter((c) => c.refused).map((c) => c.refused!);
+	for (const id of ok) hub.startAuto(id, approvePlan, as, yolo);
+	return startReply(ok, refused, mode, as);
 }
 
 /** PresetPick is the preset a start runs on, "" for the default. stop says
@@ -212,16 +218,14 @@ export function resume(hub: Hub, id: string): string {
 
 export async function auto(hub: Hub, id: string, on: boolean, approvePlan: boolean, as = "", yolo = false): Promise<string> {
 	// tkt auto refuses a run's id, and its loop runs detached, so the chat
-	// says so here rather than after a silent failure.
+	// checks with a dry run first rather than lose a refusal.
 	if (hub.row(id)?.chore) return `${id} is a run of a chore: tkt auto drives tickets only. tkt watch syncs its base and fixes its checks, and you merge its pull request.`;
-	if (on && yolo) {
-		const refused = await yoloRefusal(hub, [id]);
-		if (refused) return refused;
-		hub.startAuto(id, true, as, true);
-		return `tkt auto now carries ${id} to the merge with nobody watching (yolo). The board shows when it needs you.`;
-	}
 	if (on) {
-		hub.startAuto(id, approvePlan, as);
+		if (hub.isStarting(id)) return `${id} is already starting in tkt auto.`;
+		const dry = await hub.tkt(autoArgs(id, approvePlan, as, yolo, ["--once", "--dry-run"]));
+		if (!dry.ok) return failure(id, dry);
+		hub.startAuto(id, yolo || approvePlan, as, yolo);
+		if (yolo) return `tkt auto now carries ${id} to the merge with nobody watching (yolo). The board shows when it needs you.`;
 		return `tkt auto now drives ${id}${approvePlan ? ", approving its plan too" : ""}. The board shows when it needs you.`;
 	}
 	const env = await hub.run({ ticket: id, label: "auto off", args: ["auto", id, "--stop"], quiet: true });
@@ -278,17 +282,18 @@ export async function drop(hub: Hub, ctx: ExtensionContext, id: string): Promise
 	if (!(await typed(ctx, `Drop ${id}? This removes for good:`, lines, id))) return `${id} is not dropped; nothing changed.`;
 	const env = await hub.run({ ticket: id, label: "drop", args: ["drop", id, "--yes"], quiet: true });
 	if (!env.ok) return failure(id, env);
-	return dropText(id, env.result as DropResult);
+	return dropText(id, env.result as DropResult, env.warnings);
 }
 
-function dropText(id: string, r: DropResult): string {
+function dropText(id: string, r: DropResult, warnings: string[] = []): string {
 	let forge = "";
 	if (r.pr > 0 && r.remote_branch) forge = `, pull request #${r.pr} is closed, and its branch is gone from the remote`;
 	else if (r.remote_branch) forge = ", and its branch is gone from the remote";
 	const kept = r.kept ? ` It kept ${r.kept}.` : "";
 	const head = r.head ? ` git branch ${id} ${r.head.slice(0, 7)} brings the branch back until git gc prunes it.` : "";
 	const tracker = r.chore ? "" : ` tkt never writes the tracker, so move ${id} back there yourself.`;
-	return `${id} is dropped: its tabs are closed, and its worktree and branch are gone${forge}.${kept}${head}${tracker}`;
+	const warn = warnings.length ? ` Warning: ${warnings.join(" ")}` : "";
+	return `${id} is dropped: its tabs are closed, and its worktree and branch are gone${forge}.${kept}${head}${tracker}${warn}`;
 }
 
 function duration(s: number): string {
