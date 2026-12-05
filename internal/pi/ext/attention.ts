@@ -18,6 +18,10 @@ export interface Attention {
 	title: string;
 	/** text is the full line, with the commands that act on it. */
 	text: string;
+	/** web is the line the web page shows beside the item's buttons: no id,
+	 * since the card names the ticket, and no commands, since the buttons
+	 * are the commands. */
+	web: string;
 	/** byAuto marks an item of a ticket that tkt auto drives, or that tkt
 	 * watch paused on; both notify by themselves. */
 	byAuto: boolean;
@@ -144,17 +148,17 @@ export function attentionOf(row: Row, inFlight: boolean, watching = false): Atte
 	// is the same item whoever waits on it, so a loop that pauses on the
 	// hold you set does not announce the plan again.
 	const keyOf = (kind: AttentionKind) => (kind === "paused" ? `${kind}|${base}|${a?.paused ?? ""}|${a?.why ?? ""}` : `${kind}|${base}`);
-	const item = (kind: AttentionKind, title: string, text: string, byAuto = false, offers?: Choice[]): Attention => ({ key: keyOf(kind), ticket: id, kind, title, text, byAuto, offers, chore: !!row.chore });
-	if (row.phase === "merged" && a?.stop === "post_merge_failed") return item("failed", "post-merge CI failed", `${id} merged in yolo, but the checks on the base failed after it. /show ${id} for finish-ticket's report; tkt leaves the ticket as it is.`);
+	const item = (kind: AttentionKind, title: string, text: string, web: string, byAuto = false, offers?: Choice[]): Attention => ({ key: keyOf(kind), ticket: id, kind, title, text, web, byAuto, offers, chore: !!row.chore });
+	if (row.phase === "merged" && a?.stop === "post_merge_failed") return item("failed", "post-merge CI failed", `${id} merged in yolo, but the checks on the base failed after it. /show ${id} for finish-ticket's report; tkt leaves the ticket as it is.`, "Merged in yolo, but the checks on the base failed after it. finish-ticket's report is its last message; tkt leaves the ticket as it is.");
 	// finish-ticket goes on after the merge, with the tracker and the checks
 	// on the base, so the ticket waits until its agent is done.
 	if (row.phase === "merged" && (row.agent?.status === "working" || (row.agent?.background ?? 0) > 0)) return undefined;
-	if (row.phase === "merged") return item("merged", "merged", `${id} is merged. Say "remove it", or /done ${id}.`);
+	if (row.phase === "merged") return item("merged", "merged", `${id} is merged. Say "remove it", or /done ${id}.`, "Merged. Remove it to close its tabs and its worktree.");
 	// A pull request closed without merging rejected the work; tkt watch
 	// removes the ticket, and the tracker is yours to move.
 	if (row.phase === "closed" && !row.chore) {
 		const pr = row.pr ? `pull request #${row.pr.number}` : "its pull request";
-		return watching ? undefined : item("merged", "closed", `${id}: ${pr} was closed without merging. /done ${id} removes the ticket; move it in the tracker yourself.`);
+		return watching ? undefined : item("merged", "closed", `${id}: ${pr} was closed without merging. /done ${id} removes the ticket; move it in the tracker yourself.`, `${cap(pr)} was closed without merging. Remove the ticket, and move it in the tracker yourself.`);
 	}
 	// A ticket that waits on something outside it sits in the Blocked
 	// column: one you put on hold says nothing, and one whose agent stopped
@@ -162,7 +166,7 @@ export function attentionOf(row: Row, inFlight: boolean, watching = false): Atte
 	if (row.phase === "blocked") {
 		if (row.hold) return undefined;
 		const why = row.blocked_reason ? `: ${row.blocked_reason}` : "";
-		return { ...item("blocked", "blocked", `${id} is blocked${why}. Reply to its agent once that clears.`, !!a?.running, [reply]), parked: true };
+		return { ...item("blocked", "blocked", `${id} is blocked${why}. Reply to its agent once that clears.`, `Blocked${why}. Reply to its agent once that clears.`, !!a?.running, [reply]), parked: true };
 	}
 	if (a?.running && !row.hold) {
 		// A pause stays in the loop's state until its next look. Once the
@@ -175,7 +179,7 @@ export function attentionOf(row: Row, inFlight: boolean, watching = false): Atte
 		return undefined;
 	}
 	// A running tkt watch starts such a loop again by itself.
-	if (a?.wanted && !row.hold && !watching) return item("stalled", "auto stalled", `${id} is marked for auto, but no tkt auto loop drives it. ${resumeAuto(row, id)} resumes it.`);
+	if (a?.wanted && !row.hold && !watching) return item("stalled", "auto stalled", `${id} is marked for auto, but no tkt auto loop drives it. ${resumeAuto(row, id)} resumes it.`, "Marked for auto, but no tkt auto loop drives it. Resume tkt auto, or turn auto off.");
 	if (row.watch?.paused) return watchPaused(row, item);
 	if (row.chore) {
 		// No skill reviews, fixes or merges a pull request without a ticket,
@@ -183,37 +187,37 @@ export function attentionOf(row: Row, inFlight: boolean, watching = false): Atte
 		const pr = row.pr ? `pull request #${row.pr.number}` : "pull request";
 		switch (reason) {
 			case "chore_ready":
-				return item("chore", "ready to merge", `${id}: chore ${row.chore}'s ${pr} is ready. Review it and merge it yourself; /done ${id} removes the run after the merge.`);
+				return item("chore", "ready to merge", `${id}: chore ${row.chore}'s ${pr} is ready. Review it and merge it yourself; /done ${id} removes the run after the merge.`, `Chore ${row.chore}'s ${pr} is ready. Review it and merge it yourself, then remove the run.`);
 			case "chore_findings":
-				return item("chore", "review found something", `${id}: the review found something on chore ${row.chore}'s ${pr}. Read it, then tell its agent what to fix, or merge it as it is.`, false, [reply]);
+				return item("chore", "review found something", `${id}: the review found something on chore ${row.chore}'s ${pr}. Read it, then tell its agent what to fix, or merge it as it is.`, `The review found something on chore ${row.chore}'s ${pr}. Read it, then tell its agent what to fix, or merge it as it is.`, false, [reply]);
 			case "no_changes":
-				return watching ? undefined : item("merged", "nothing to merge", `${id}: chore ${row.chore} ended with nothing to merge. /done ${id} removes the run.`);
+				return watching ? undefined : item("merged", "nothing to merge", `${id}: chore ${row.chore} ended with nothing to merge. /done ${id} removes the run.`, `Chore ${row.chore} ended with nothing to merge. Remove the run.`);
 			case "closed":
-				return watching ? undefined : item("merged", "closed", `${id}: you closed chore ${row.chore}'s ${pr}. /done ${id} removes the run.`);
+				return watching ? undefined : item("merged", "closed", `${id}: you closed chore ${row.chore}'s ${pr}. /done ${id} removes the run.`, `You closed chore ${row.chore}'s ${pr}. Remove the run.`);
 			case "no_agent":
-				if (row.next?.argv?.[1] === "chore") return item("check", "did not start", `${id}: the run of chore ${row.chore} stopped before its agent got the prompt. /chores run ${row.chore} goes on with it, or /done ${id} drops it.`);
+				if (row.next?.argv?.[1] === "chore") return item("check", "did not start", `${id}: the run of chore ${row.chore} stopped before its agent got the prompt. /chores run ${row.chore} goes on with it, or /done ${id} drops it.`, `The run of chore ${row.chore} stopped before its agent got the prompt. Run the chore again from Chores, or remove the run.`);
 		}
 	}
 	switch (row.phase) {
 		case "awaiting_approval":
-			return item("plan", "plan ready", planText(id));
+			return item("plan", "plan ready", planText(id), planWeb);
 		case "ready_for_human":
-			return item("ready", "ready to verify", readyText(row));
+			return item("ready", "ready to verify", readyText(row), readyWeb(row));
 		case "ready_to_merge":
-			return item("merge", "ready to merge", readyToMergeText(row));
+			return item("merge", "ready to merge", readyToMergeText(row), readyToMergeWeb(row));
 		case "no_agent":
-			return item("check", "no agent", `${id}: no agent runs in its worktree. tkt resume ${id} brings it back.`, false, [resume]);
+			return item("check", "no agent", `${id}: no agent runs in its worktree. tkt resume ${id} brings it back.`, "No agent runs in its worktree. Relaunch brings it back.", false, [resume]);
 		case "needs_you":
 			return byReason(row, reason, item);
 	}
 	const step = nextSteps[reason];
 	if (step && row.agent?.status !== "working" && !row.hold && !(watching && watchTakesFor(row, reason))) {
-		return { ...item("next", step, `${id}: ${step}. /next ${id}, or say "continue ${id}".`), later: acceptable(row) };
+		return { ...item("next", step, `${id}: ${step}. /next ${id}, or say "continue ${id}".`, `${cap(step)}. Continue takes the step.`), later: acceptable(row) };
 	}
 	return undefined;
 }
 
-type Make = (kind: AttentionKind, title: string, text: string, byAuto?: boolean, offers?: Choice[]) => Attention;
+type Make = (kind: AttentionKind, title: string, text: string, web: string, byAuto?: boolean, offers?: Choice[]) => Attention;
 
 /** paused words a tkt auto pause. The loop goes on by itself once the
  * ticket moves, so each line says what moves it. */
@@ -224,26 +228,26 @@ function paused(row: Row, item: Make): Attention {
 		case "needs_you":
 			return byReason(row, a.why || row.next?.reason || "", item, true);
 		case "plan_awaits_approval":
-			return item("plan", "plan ready", `${planText(id)} tkt auto goes on after it.`, true);
+			return item("plan", "plan ready", `${planText(id)} tkt auto goes on after it.`, `${planWeb} tkt auto goes on after it.`, true);
 		case "bot_silent":
-			return item("paused", "review bot silent", `${id}: the review bot has not reviewed the head. Check its job in CI; tkt auto goes on when it posts.`, true, row.ci_review ? [] : [review]);
+			return item("paused", "review bot silent", `${id}: the review bot has not reviewed the head. Check its job in CI; tkt auto goes on when it posts.`, "The review bot has not reviewed the head. Check its job in CI; tkt auto goes on when it posts.", true, row.ci_review ? [] : [review]);
 		case "round_limit": {
 			// tkt run leaves the loop's round count alone, so the loop takes
 			// the run's outcome and pauses here again if the ticket still
 			// needs a fix.
 			const more = rerun(row, (s) => `Run ${s} once more`, "One more fix run in a fresh session. tkt auto goes on after it, and pauses again if it still needs a fix.");
-			return item("paused", "max rounds reached", `${id}: tkt auto paused after [auto] max_rounds fix runs. Read the review, then say what to do.`, true, [...more, ...acceptable(row)]);
+			return item("paused", "max rounds reached", `${id}: tkt auto paused after [auto] max_rounds fix runs. Read the review, then say what to do.`, `tkt auto paused after ${a.rounds} fix run${a.rounds === 1 ? "" : "s"}, the [auto] max_rounds limit. Read the review, then say what to do.`, true, [...more, ...acceptable(row)]);
 		}
 		case "no_progress": {
 			const again = rerun(row, (s) => `Run ${s} again`, "The same step in a fresh session. tkt auto goes on if it changes something.");
-			return item("paused", "no progress", `${id}: the last step changed nothing on the same head. /show ${id} for what the agent said.`, true, [...again, ...acceptable(row)]);
+			return item("paused", "no progress", `${id}: the last step changed nothing on the same head. /show ${id} for what the agent said.`, "The last step changed nothing on the same head. Its last message says what the agent saw.", true, [...again, ...acceptable(row)]);
 		}
 		case "agent_missing":
-			return item("paused", "no agent", `${id}: no agent runs in its worktree. tkt resume ${id} brings it back, and tkt auto goes on.`, true, [resume]);
+			return item("paused", "no agent", `${id}: no agent runs in its worktree. tkt resume ${id} brings it back, and tkt auto goes on.`, "No agent runs in its worktree. Relaunch brings it back, and tkt auto goes on.", true, [resume]);
 		case "sync_failed":
-			return item("paused", "sync failed", `${id}: tkt sync cannot merge the base${a.note ? `: ${a.note}` : ""}. tkt auto tries again at each look, and goes on once it can.`, true);
+			return item("paused", "sync failed", `${id}: tkt sync cannot merge the base${a.note ? `: ${a.note}` : ""}. tkt auto tries again at each look, and goes on once it can.`, `tkt sync cannot merge the base${a.note ? `: ${a.note}` : ""}. tkt auto tries again at each look, and goes on once it can.`, true);
 	}
-	return item("paused", "auto paused", `${id}: tkt auto paused (${a.paused}). /peek ${id} shows its screen.`, true);
+	return item("paused", "auto paused", `${id}: tkt auto paused (${a.paused}). /peek ${id} shows its screen.`, `tkt auto paused (${a.paused}). Peek at its screen for why.`, true);
 }
 
 /** watchPaused words a tkt watch pause. watch notified already, and goes on
@@ -253,12 +257,12 @@ function watchPaused(row: Row, item: Make): Attention {
 	const w = row.watch!;
 	if (w.paused === "round_limit") {
 		const more = rerun(row, (s) => `Run ${s} once more`, "One more fix run in a fresh session.");
-		return item("paused", "max rounds reached", `${id}: tkt watch reached [auto] max_rounds fix runs since the plan's approval. Read the review, then say what to do.`, true, [...more, ...acceptable(row)]);
+		return item("paused", "max rounds reached", `${id}: tkt watch reached [auto] max_rounds fix runs since the plan's approval. Read the review, then say what to do.`, "tkt watch reached the [auto] max_rounds fix runs since the plan's approval. Read the review, then say what to do.", true, [...more, ...acceptable(row)]);
 	}
 	const again = rerun(row, (s) => `Run ${s} again`, "The same step in a fresh session.");
 	const kind = w.last.slice(0, Math.max(0, w.last.indexOf("@")));
 	const step = kind.startsWith("run:") ? `ran ${kind.slice(4)}` : (watchSteps[kind] ?? "took a step");
-	return item("paused", "no progress", `${id}: tkt watch ${step} on this head, and nothing changed. /show ${id} for what the agent said.`, true, again);
+	return item("paused", "no progress", `${id}: tkt watch ${step} on this head, and nothing changed. /show ${id} for what the agent said.`, `tkt watch ${step} on this head, and nothing changed. Its last message says what the agent saw.`, true, again);
 }
 
 /** watchSteps words the steps tkt watch takes with no agent. */
@@ -268,36 +272,65 @@ function byReason(row: Row, reason: string, item: Make, byAuto = false): Attenti
 	const id = row.ticket;
 	const after = byAuto ? " tkt auto goes on after it." : "";
 	if (row.launch === "not_ready" || row.launch === "prompt_uncertain") {
-		return item("check", "did not start", `${id}: the agent did not start cleanly. /peek ${id}, then fix it in its tab.`, byAuto);
+		return item("check", "did not start", `${id}: the agent did not start cleanly. /peek ${id}, then fix it in its tab.`, "The agent did not start cleanly. Peek at its screen, then fix it in its tab.", byAuto);
 	}
 	switch (reason) {
 		case "agent_blocked":
-			return item("question", "asks a question", `${id}: the agent asks a question. /peek ${id} shows it; answer in its tab.${after}`, byAuto);
+			return item("question", "asks a question", `${id}: the agent asks a question. /peek ${id} shows it; answer in its tab.${after}`, `The agent asks a question. Peek at its screen, and answer it in its tab.${after}`, byAuto);
 		case "status_blocked":
-			return item("blocked", "Status: BLOCKED", `${id}: the agent stopped with Status: ${row.last_status || "BLOCKED"}. /show ${id} for its reason.${after}`, byAuto, [reply]);
+			return item("blocked", "Status: BLOCKED", `${id}: the agent stopped with Status: ${row.last_status || "BLOCKED"}. /show ${id} for its reason.${after}`, `The agent stopped with Status: ${row.last_status || "BLOCKED"}. Its last message says why.${after}`, byAuto, [reply]);
 		case "review_awaits_approval":
-			return item("check", "review draft waits", `${id}: review-pr waits for you to post or drop its draft, in its tab.${after}`, byAuto, [reply]);
+			return item("check", "review draft waits", `${id}: review-pr waits for you to post or drop its draft, in its tab.${after}`, `review-pr waits for you to post or drop its draft, in its tab.${after}`, byAuto, [reply]);
 		case "bot_silent":
-			return item("paused", "review bot silent", `${id}: the review bot has not reviewed the head. Check its job in CI.`, byAuto, row.ci_review ? [] : [review]);
+			return item("paused", "review bot silent", `${id}: the review bot has not reviewed the head. Check its job in CI.`, "The review bot has not reviewed the head. Check its job in CI.", byAuto, row.ci_review ? [] : [review]);
 		case "fix_blocked":
-			return item("question", "the fix asks", `${id}: the session fixing it in a split asks a question. Answer it in pane ${row.fix?.pane ?? "its split"}.${after}`, byAuto);
+			return item("question", "the fix asks", `${id}: the session fixing it in a split asks a question. Answer it in pane ${row.fix?.pane ?? "its split"}.${after}`, `The session fixing it in a split asks a question. Answer it in pane ${row.fix?.pane ?? "its split"}.${after}`, byAuto);
 		case "fix_stopped":
-			return item("blocked", `fix: ${row.fix?.last_status || "stopped"}`, `${id}: the session fixing ${row.fix?.stage || "it"} in a split stopped with Status: ${row.fix?.last_status || "BLOCKED"}. Read why in pane ${row.fix?.pane ?? "its split"}.${after}`, byAuto);
+			return item("blocked", `fix: ${row.fix?.last_status || "stopped"}`, `${id}: the session fixing ${row.fix?.stage || "it"} in a split stopped with Status: ${row.fix?.last_status || "BLOCKED"}. Read why in pane ${row.fix?.pane ?? "its split"}.${after}`, `The session fixing ${row.fix?.stage || "it"} in a split stopped with Status: ${row.fix?.last_status || "BLOCKED"}. Read why in pane ${row.fix?.pane ?? "its split"}.${after}`, byAuto);
 		case "ready_no_pr": {
 			const gone = row.chore ? `If it needed no change, /done ${id}` : `If the ticket needed no code, move it in the tracker and /drop ${id}`;
-			return item("check", "no pull request", `${id}: the agent ended with Status: READY_FOR_REVIEW, but the branch has no pull request, so nothing waits for a review. /show ${id} for its report. ${gone}; if not, ask the agent to open the pull request.${after}`, byAuto, [reply]);
+			const goneWeb = row.chore ? "If it needed no change, remove the run" : "If the ticket needed no code, move it in the tracker and drop it";
+			return item("check", "no pull request", `${id}: the agent ended with Status: READY_FOR_REVIEW, but the branch has no pull request, so nothing waits for a review. /show ${id} for its report. ${gone}; if not, ask the agent to open the pull request.${after}`, `The agent ended with Status: READY_FOR_REVIEW, but the branch has no pull request, so nothing waits for a review. Its last message has its report. ${goneWeb}; if not, ask the agent to open the pull request.${after}`, byAuto, [reply]);
 		}
 		case "verify_incomplete":
-			return item("paused", "verification incomplete", `${id}: verify-pr could not run every step, so the yolo run cannot merge it. /check ${id} shows the rest; run them, and merge it yourself.`, byAuto);
+			return item("paused", "verification incomplete", `${id}: verify-pr could not run every step, so the yolo run cannot merge it. /check ${id} shows the rest; run them, and merge it yourself.`, "verify-pr could not run every step, so the yolo run cannot merge it. The checklist shows the rest; run them, and merge it yourself.", byAuto);
 	}
 	if (row.last_status) {
-		return item("check", `stopped: ${row.last_status}`, `${id}: the agent stopped with Status: ${row.last_status}, which tkt does not act on here. /show ${id} for what it said.${after}`, byAuto, [reply]);
+		return item("check", `stopped: ${row.last_status}`, `${id}: the agent stopped with Status: ${row.last_status}, which tkt does not act on here. /show ${id} for what it said.${after}`, `The agent stopped with Status: ${row.last_status}, which tkt does not act on here. Its last message says why.${after}`, byAuto, [reply]);
 	}
-	return item("check", "stopped, no status", `${id}: the agent stopped without a status line. /show ${id} for what it said.${after}`, byAuto, [reply]);
+	return item("check", "stopped, no status", `${id}: the agent stopped without a status line. /show ${id} for what it said.${after}`, `The agent stopped without a status line. Its last message says what it did.${after}`, byAuto, [reply]);
 }
 
 function planText(id: string): string {
 	return `${id}: the plan is ready. /show ${id} to read it, /approve ${id} to go on, or say what to change.`;
+}
+
+/** planWeb is a plan's line on the web page. */
+const planWeb = "The plan is ready. Read it, approve it, or tell the agent what to change.";
+
+/** cap starts a line with a capital letter. */
+function cap(s: string): string {
+	return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function readyToMergeWeb(row: Row): string {
+	const pr = row.pr ? `pull request #${row.pr.number}` : "its pull request";
+	const head = row.confirmed?.head.slice(0, 7) ?? "its head";
+	const waived = row.confirmed?.waived ?? [];
+	const state = waived.length ? `${stepsText(waived)} skipped, the other human verification steps passed on ${head}` : `every human verification step passed on ${head}`;
+	return `${cap(state)}, and ${pr} waits for your word to merge.`;
+}
+
+function readyWeb(row: Row): string {
+	const pr = row.pr ? `Pull request #${row.pr.number}` : "The pull request";
+	switch (verifiedAt(row)?.verification) {
+		case "PASSED":
+			return `${pr} passed every human verification step in verify-pr. The checklist shows its evidence, and merges once you confirm it.`;
+		case "INCOMPLETE":
+			return "verify-pr could not run every human verification step. The checklist starts with the ones it passed, and merges once the rest pass.";
+	}
+	if (row.next?.reason === "needs_verify") return `${pr} waits for verify-pr. The checklist starts it, or walks the steps yourself.`;
+	return `${pr} is ready for human verification. The checklist walks the steps, and merges once they all pass.`;
 }
 
 function readyToMergeText(row: Row): string {
@@ -326,7 +359,8 @@ function readyText(row: Row): string {
  * said its blockers are all done, and it has no worktree yet. */
 export function unblockedOf(u: Unblocked): Attention {
 	const text = `${u.ticket} is unblocked: ${u.by} merged, and its blockers are all done. /start ${u.ticket} starts it.`;
-	return { key: `unblocked|${u.ticket}|${u.by}`, ticket: u.ticket, kind: "unblocked", title: "unblocked", text, byAuto: false };
+	const web = `Unblocked: ${u.by} merged, and its blockers are all done.`;
+	return { key: `unblocked|${u.ticket}|${u.by}`, ticket: u.ticket, kind: "unblocked", title: "unblocked", text, web, byAuto: false };
 }
 
 /** sound picks the herdr notification sound for an item. */

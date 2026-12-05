@@ -112,6 +112,30 @@ export function Switch({ s, g }: { s: SwitchDef; g: Go }) {
 	</div>`;
 }
 
+/** useStored is a choice this browser keeps, such as whether the chat
+ * shows. It is this browser's alone, since a phone and a desktop want
+ * different ones; where storage is refused, as in a private window, the
+ * choice lasts the visit. */
+export function useStored(key: string, first: boolean): [boolean, (on: boolean) => void] {
+	const [on, setOn] = useState(() => {
+		try {
+			const v = localStorage.getItem(key);
+			return v === null ? first : v === "on" || v === "shown";
+		} catch {
+			return first;
+		}
+	});
+	const set = (v: boolean) => {
+		setOn(v);
+		try {
+			localStorage.setItem(key, v ? "on" : "off");
+		} catch {
+			// Storage refused: the choice lasts this visit.
+		}
+	};
+	return [on, set];
+}
+
 /** RunButton sends a slash command. Until tkt answers it, or until the
  * job it started ends, it spins and takes no second press. */
 export function RunButton({ g, cmd, cls = "btn", title, disabled = false, onSent, children }: { g: Go; cmd: string; cls?: string; title?: string; disabled?: boolean; onSent?: () => void; children: unknown }) {
@@ -200,9 +224,15 @@ export function Failure({ env }: { env: Envelope }) {
 	</div>`;
 }
 
-/** Loading says a view is on its way. */
+/** Loading says a view is on its way, as grey lines where its text
+ * will be. */
 export function Loading() {
-	return html`<p class="muted">Reading...</p>`;
+	return html`<${Skeleton} />`;
+}
+
+/** Skeleton is grey lines that stand in for text on its way. */
+export function Skeleton({ lines = 6, label = "Reading" }: { lines?: number; label?: string }) {
+	return html`<div class="skeleton" role="status" aria-label=${label}>${Array.from({ length: lines }, (_, i) => html`<span style=${`width: ${88 - ((i * 23) % 40)}%`}></span>`)}</div>`;
 }
 
 export function TabLink({ ticket, tab, g, children }: { ticket: string; tab: Tab; g: Go; children: unknown }) {

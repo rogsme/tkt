@@ -8,8 +8,8 @@
 import type { Dialog, Theme, ToPage } from "../mirror.ts";
 import { type Incident, incidentText, typedMatches } from "../model.ts";
 import { type Mark, tally } from "../report.ts";
-import { hashOf, type Nav, navOf, type Tab } from "./acts.ts";
-import { type Go, icons, RunButton } from "./bits.ts";
+import { hashOf, type Nav, navOf, type Tab, type View } from "./acts.ts";
+import { type Go, icons, RunButton, useStored } from "./bits.ts";
 import { Left } from "./left.ts";
 import { md, mdStep } from "./md.ts";
 import { dropAll, type Send, settle } from "./query.ts";
@@ -66,7 +66,7 @@ function App() {
 	const [chat, setChat] = useChatShown();
 	const dialog = s.dialogs[0];
 	return html`<div class="app">
-		<${Top} s=${s} g=${g} dispatch=${dispatch} chat=${chat} setChat=${setChat} />
+		<${Top} s=${s} g=${g} nav=${nav} dispatch=${dispatch} chat=${chat} setChat=${setChat} />
 		<${Banner} link=${s.link} />
 		<${Incidents} list=${s.board?.incidents ?? []} g=${g} />
 		<div class=${`cols${chat ? "" : " no-chat"}`}>
@@ -113,25 +113,9 @@ function useNow(): number {
 }
 
 /** useChatShown is whether the chat column shows. It stays mounted while
- * hidden, so a half-typed message survives. The choice is this browser's
- * alone, since a phone and a desktop want different ones. */
+ * hidden, so a half-typed message survives. */
 function useChatShown(): [boolean, (on: boolean) => void] {
-	const [on, setOn] = useState(() => {
-		try {
-			return localStorage.getItem("tkt.chat") !== "hidden";
-		} catch {
-			return true;
-		}
-	});
-	const set = (v: boolean) => {
-		setOn(v);
-		try {
-			localStorage.setItem("tkt.chat", v ? "shown" : "hidden");
-		} catch {
-			// Storage refused, as in a private window: the choice lasts this visit.
-		}
-	};
-	return [on, set];
+	return useStored("tkt.chat", true);
 }
 
 function useClosed(dialogs: Dialog[]): number {
@@ -212,7 +196,10 @@ async function why(): Promise<"closed" | "denied"> {
 	}
 }
 
-function Top({ s, g, dispatch, chat, setChat }: { s: State; g: Go; dispatch: (e: Event) => void; chat: boolean; setChat: (on: boolean) => void }) {
+/** views are the header's links: the board, then the repository's views. */
+const views: { label: string; view?: View }[] = [{ label: "Board" }, { label: "Start", view: "start" }, { label: "Suggest", view: "suggest" }, { label: "Chores", view: "chores" }, { label: "Stats", view: "stats" }, { label: "Version", view: "version" }];
+
+function Top({ s, g, nav, dispatch, chat, setChat }: { s: State; g: Go; nav: Nav; dispatch: (e: Event) => void; chat: boolean; setChat: (on: boolean) => void }) {
 	const dark = s.theme ? s.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 	const flip = () => {
 		const theme: Theme = dark ? "light" : "dark";
@@ -226,17 +213,22 @@ function Top({ s, g, dispatch, chat, setChat }: { s: State; g: Go; dispatch: (e:
 			e.preventDefault();
 			g.go({ board: true });
 		}}>${s.repo ? `tkt ${s.repo}` : "tkt"}</a></h1>
-		${w && html`<span class=${`chip watch-${w}`} title="tkt watch keeps tickets moving: it syncs bases, fixes checks and carries out merge orders">watch ${w}</span>`}
-		${s.board?.update && html`<a href="#version" class="chip update" onClick=${(e: MouseEvent) => {
-			e.preventDefault();
-			g.go({ view: "version" });
-		}}>tkt ${s.board.update} is out</a>`}
+		<nav class="views" aria-label="Views">
+			${views.map((v) => {
+				const on = v.view ? "view" in nav && nav.view === v.view : "board" in nav;
+				return html`<a href=${`#${v.view ?? ""}`} class=${on ? "on" : ""} aria-current=${on ? "page" : undefined} onClick=${(e: MouseEvent) => {
+					e.preventDefault();
+					g.go(v.view ? { view: v.view } : { board: true });
+				}}>${v.label}${v.view === "version" && s.board?.update && html`<span class="badge ok" title=${`tkt ${s.board.update} is out`}>${s.board.update}</span>`}</a>`;
+			})}
+		</nav>
 		<span class="spacer"></span>
+		${w && html`<span class=${`chip watch-${w}`} title="tkt watch keeps tickets moving: it syncs bases, fixes checks and carries out merge orders"><span class="dot"></span>watch ${w}</span>`}
 		${state && html`<span class="status" title="the model in the chat"><span class=${`dot ${s.busy ? "busy" : "on"}`}></span>model ${state}</span>`}
-		<button class="icon" onClick=${() => setChat(!chat)} aria-pressed=${chat} title=${chat ? "Hide the chat" : "Show the chat"} aria-label=${chat ? "Hide the chat" : "Show the chat"}>
+		<button class="btn quiet square" onClick=${() => setChat(!chat)} aria-pressed=${chat} title=${chat ? "Hide the chat" : "Show the chat"} aria-label=${chat ? "Hide the chat" : "Show the chat"}>
 			${icons.panel}
 		</button>
-		<button class="icon" onClick=${flip} title=${dark ? "Switch to light" : "Switch to dark"} aria-label=${dark ? "Switch to light" : "Switch to dark"}>
+		<button class="btn quiet square" onClick=${flip} title=${dark ? "Switch to light" : "Switch to dark"} aria-label=${dark ? "Switch to light" : "Switch to dark"}>
 			${dark ? icons.sun : icons.moon}
 		</button>
 	</header>`;

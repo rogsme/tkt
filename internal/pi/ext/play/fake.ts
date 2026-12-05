@@ -821,7 +821,7 @@ export class Fake {
 			case "job":
 				return this.job("ACM-104", "sync", 5000, () => "ACM-104: merged its base and pushed 4f2a9c1.");
 			case "failed":
-				this.failed.push({ key: `failed|ACM-105|${now}`, ticket: "ACM-105", kind: "failed", title: "sync failed", text: "ACM-105: sync failed: tkt sync: git push was refused: the remote has new commits.", byAuto: false });
+				this.failed.push({ key: `failed|ACM-105|${now}`, ticket: "ACM-105", kind: "failed", title: "sync failed", text: "ACM-105: sync failed: tkt sync: git push was refused: the remote has new commits.", web: "Sync failed: tkt sync: git push was refused: the remote has new commits.", byAuto: false });
 				this.push();
 				return this.mirror.notify("ACM-105: sync failed: tkt sync: git push was refused: the remote has new commits.", "error");
 			case "incident":

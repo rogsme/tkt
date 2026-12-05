@@ -127,9 +127,9 @@ function TabBadge({ b }: { b?: Badge }) {
 
 /** Need is what the ticket needs from you, with /inbox's answers. */
 function Need({ a, r, g }: { a: Attention; r: Row; g: Go }) {
-	return html`<section class=${`need ${a.kind}`} aria-label=${`Needs you: ${a.title}`}>
+	return html`<section class=${`need-panel ${a.kind}`} aria-label=${`Needs you: ${a.title}`}>
 		<div class="need-head">${icons.alert}<span>Needs you: ${a.title}</span></div>
-		<p>${a.text}</p>
+		<p>${a.web}</p>
 		<${ActButtons} acts=${cardActs(a, r)} ticket=${a.ticket} g=${g} max=${5} />
 	</section>`;
 }

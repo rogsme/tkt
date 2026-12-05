@@ -208,6 +208,35 @@ body {
 	flex: 1;
 }
 
+/* The header's views: the board, then the repository's. */
+.top .views {
+	display: flex;
+	gap: 2px;
+	margin-left: 12px;
+}
+
+.top .views a {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 10px;
+	border-radius: var(--radius);
+	font-size: var(--fs-sm);
+	color: var(--muted);
+	text-decoration: none;
+}
+
+.top .views a:hover {
+	background: var(--hover);
+	color: var(--fg);
+}
+
+.top .views a.on {
+	background: var(--sel);
+	color: var(--fg);
+	font-weight: 500;
+}
+
 .status {
 	font-size: 0.85rem;
 	color: var(--dim);
@@ -236,28 +265,6 @@ body {
 	50% {
 		opacity: 0.3;
 	}
-}
-
-.icon {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 34px;
-	height: 34px;
-	border: 1px solid var(--border);
-	border-radius: 8px;
-	background: transparent;
-	color: var(--fg);
-	cursor: pointer;
-}
-
-.icon:hover {
-	border-color: var(--line);
-}
-
-.icon svg {
-	width: 18px;
-	height: 18px;
 }
 
 /* Banner */
@@ -403,21 +410,30 @@ code {
 /* Header chips */
 
 .chip {
-	font-size: 0.8rem;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--fs-xs);
 	border: 1px solid var(--border);
 	border-radius: 999px;
-	padding: 1px 10px;
+	padding: 2px 10px;
 	color: var(--muted);
+}
+
+.chip .dot {
+	background: var(--success);
 }
 
 .chip.watch-off,
 .chip.watch-failing {
-	border-color: var(--warning);
+	border-color: var(--warn-bd);
+	background: var(--warn-bg);
 	color: var(--warning);
 }
 
-.chip.update {
-	border-color: var(--line);
+.chip.watch-off .dot,
+.chip.watch-failing .dot {
+	background: var(--warning);
 }
 
 .top h1 a {
@@ -438,7 +454,7 @@ code {
 	align-items: center;
 	gap: 8px;
 	margin: 0 0 8px;
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
@@ -447,15 +463,166 @@ code {
 
 .count {
 	font-family: var(--mono);
-	font-size: 0.75rem;
+	font-size: var(--fs-xs);
 	font-weight: 500;
-	background: var(--bg);
-	border: 1px solid var(--border);
+	background: var(--sunk);
 	border-radius: 999px;
 	padding: 0 7px;
 	color: var(--fg);
 	text-transform: none;
 	letter-spacing: 0;
+}
+
+.count.warn {
+	background: var(--warn-bg);
+	color: var(--warning);
+}
+
+/* A fold opens and closes a section; its chevron turns down when open. */
+.fold {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: -4px;
+	padding: 2px 4px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-transform: inherit;
+	letter-spacing: inherit;
+	cursor: pointer;
+}
+
+.fold:hover {
+	color: var(--fg);
+}
+
+.fold svg,
+.chev svg {
+	width: 14px;
+	height: 14px;
+	transition: transform 0.15s;
+}
+
+.fold[aria-expanded="true"] svg,
+.chev[aria-expanded="true"] svg {
+	transform: rotate(90deg);
+}
+
+/* The inbox: one row per thing that needs you, with a bar in its kind's
+   color and the answer that moves it on. */
+.inbox {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.item {
+	border: 1px solid var(--border);
+	border-left: 3px solid var(--warning);
+	border-radius: var(--radius);
+	background: var(--raised);
+}
+
+.item.ready,
+.item.merge,
+.item.merged,
+.item.unblocked,
+.item.chore {
+	border-left-color: var(--success);
+}
+
+.item.failed,
+.item.blocked {
+	border-left-color: var(--error);
+}
+
+.item.on {
+	border-color: var(--border-strong);
+	box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.item-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 4px 4px 8px;
+}
+
+.item-main {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	flex: 1;
+	min-width: 0;
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--fs-sm);
+	color: var(--fg);
+	text-align: left;
+	cursor: pointer;
+}
+
+.item-main:disabled {
+	cursor: default;
+}
+
+.item-main .what {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted);
+}
+
+.item-main:hover:not(:disabled) .what {
+	color: var(--fg);
+}
+
+.flag {
+	display: inline-flex;
+	align-self: center;
+	color: var(--dim);
+}
+
+.flag svg {
+	width: 12px;
+	height: 12px;
+}
+
+.item-body {
+	padding: 0 10px 8px;
+}
+
+.item-body p {
+	margin: 2px 0 8px;
+	font-size: var(--fs-sm);
+	color: var(--muted);
+}
+
+.item-body .acts {
+	margin: 0;
+}
+
+.more-link {
+	margin-top: 6px;
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--fs-sm);
+	color: var(--accent);
+	cursor: pointer;
+}
+
+.more-link:hover {
+	text-decoration: underline;
 }
 
 .card {
@@ -497,6 +664,7 @@ code {
 
 .card-head .id,
 .tickets .id,
+.item-main .id,
 .cell .id {
 	font-family: var(--mono);
 	font-weight: 500;
@@ -561,24 +729,94 @@ code {
 	gap: 2px;
 }
 
-.tickets li {
+.tickets .t-row {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
 	padding: 6px 8px;
-	border-radius: 6px;
-	cursor: pointer;
+	border: 0;
 	border-left: 3px solid transparent;
+	border-radius: var(--radius-sm);
+	background: none;
+	font: inherit;
+	color: inherit;
+	text-align: left;
+	cursor: pointer;
 }
 
-.tickets li:hover {
-	background: var(--raised);
+.tickets .t-row:hover {
+	background: var(--hover);
 }
 
-.tickets li.on {
-	background: var(--raised);
-	border-left-color: var(--line);
+.tickets li.on .t-row {
+	background: var(--sel);
+	border-left-color: var(--accent);
 }
 
 .tickets li.need .id {
 	color: var(--warning);
+}
+
+.tickets .line2 {
+	padding-left: 16px;
+	font-size: var(--fs-sm);
+	color: var(--muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tickets .line3 {
+	padding-left: 16px;
+	gap: 4px;
+}
+
+/* Marks are a ticket's auto and hold, as icons. */
+.marks {
+	display: inline-flex;
+	gap: 4px;
+}
+
+.mark {
+	display: inline-flex;
+	color: var(--accent);
+}
+
+.mark svg {
+	width: 13px;
+	height: 13px;
+}
+
+.mark.paused,
+.mark.hold {
+	color: var(--warning);
+}
+
+.mark.yolo {
+	color: var(--error);
+}
+
+/* Skeleton lines stand in for text on its way. */
+.skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 4px 0;
+}
+
+.skeleton span {
+	height: 12px;
+	border-radius: 4px;
+	background: linear-gradient(90deg, var(--sunk), var(--hover), var(--sunk));
+	background-size: 200% 100%;
+	animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+	to {
+		background-position: -200% 0;
+	}
 }
 
 .queue {
@@ -700,21 +938,6 @@ code {
 	background: var(--danger-bg);
 	color: var(--error);
 }
-
-.views {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px 14px;
-	font-size: 0.9rem;
-	border-top: 1px solid var(--border);
-	padding-top: 12px;
-}
-
-.views a.on {
-	background: var(--accent);
-	color: var(--on-accent);
-}
-
 
 /* Center: a ticket */
 
@@ -1015,7 +1238,7 @@ code {
 }
 
 /* What the ticket needs from you: a tinted panel in its kind's color. */
-.need {
+.need-panel {
 	margin: 14px 0 0;
 	padding: 12px 16px;
 	border: 1px solid var(--warn-bd);
@@ -1023,17 +1246,17 @@ code {
 	background: var(--warn-bg);
 }
 
-.need.ready,
-.need.merge,
-.need.merged,
-.need.unblocked,
-.need.chore {
+.need-panel.ready,
+.need-panel.merge,
+.need-panel.merged,
+.need-panel.unblocked,
+.need-panel.chore {
 	border-color: color-mix(in srgb, var(--success) 30%, transparent);
 	background: var(--ok-bg);
 }
 
-.need.failed,
-.need.blocked {
+.need-panel.failed,
+.need-panel.blocked {
 	border-color: color-mix(in srgb, var(--error) 30%, transparent);
 	background: var(--danger-bg);
 }
@@ -1051,25 +1274,25 @@ code {
 	color: var(--warning);
 }
 
-.need.ready .need-head svg,
-.need.merge .need-head svg,
-.need.merged .need-head svg,
-.need.unblocked .need-head svg,
-.need.chore .need-head svg {
+.need-panel.ready .need-head svg,
+.need-panel.merge .need-head svg,
+.need-panel.merged .need-head svg,
+.need-panel.unblocked .need-head svg,
+.need-panel.chore .need-head svg {
 	color: var(--success);
 }
 
-.need.failed .need-head svg,
-.need.blocked .need-head svg {
+.need-panel.failed .need-head svg,
+.need-panel.blocked .need-head svg {
 	color: var(--error);
 }
 
-.need p {
+.need-panel p {
 	margin: 4px 0 10px;
 	color: var(--fg);
 }
 
-.need .acts {
+.need-panel .acts {
 	margin: 0;
 }
 
