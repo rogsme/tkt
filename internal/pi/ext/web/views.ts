@@ -9,10 +9,13 @@ import { ago, type ChoresResult, type PresetsResult, since, type SuggestResult }
 import { local, type StatsResult } from "../report.ts";
 import { anyModel, type Mode, startLine, suggestLine } from "./acts.ts";
 import { Failure, type Go, Loading, Md, RunButton } from "./bits.ts";
+import { Marks } from "./left.ts";
 import { useQuery } from "./query.ts";
 import { html, useState } from "./vendor/preact.js";
 
-/** BoardView lays the tickets out in the /board columns. */
+/** BoardView lays the tickets out in the /board columns. Each column is
+ * as tall as its cards, and the row scrolls sideways when the columns do
+ * not fit, with a fade at the edge that says more lies past it. */
 export function BoardView({ board, g, now }: { board?: Board; g: Go; now: number }) {
 	if (!board) return html`<${Loading} />`;
 	const needs = new Set(board.items.map((a) => a.ticket));
@@ -20,21 +23,31 @@ export function BoardView({ board, g, now }: { board?: Board; g: Go; now: number
 	return html`<div class="view">
 		<h2>Board</h2>
 		${board.rows.length === 0 ? html`<p class="muted">No tickets yet. <a href="#start">Start one</a>, or say "start ACM-123" in the chat.</p>` : html`<p class="muted">Pick a ticket for its plan, pull request, diff and screen.</p>`}
-		<div class="columns">
-			${cols.map(
-				(c) => html`<div class="column">
-					<h3>${c.title} <span class="count">${c.cells.length}</span></h3>
-					${c.cells.map((cell) => {
-						const r = board.rows.find((x) => x.ticket === cell.ticket);
-						return html`<button class=${`cell${needs.has(cell.ticket) ? " need" : ""}`} onClick=${() => g.go({ ticket: cell.ticket, tab: "message" })}>
-							<span class="id">${cell.ticket}</span>
-							<span class="muted small">${since(r?.phase_since ?? "", now)}</span>
-							${r?.title && html`<span class="title">${r.title}</span>`}
-							${r?.phase === "blocked" && html`<span class="why small">${r.hold ? "on hold" : r.blocked_reason || "Status: BLOCKED"}</span>`}
-						</button>`;
-					})}
-				</div>`,
-			)}
+		<div class="columns-wrap">
+			<div class="columns">
+				${cols.map(
+					(c) => html`<section class=${`column ${c.title.toLowerCase().replace(/\s+/g, "-")}`} aria-label=${c.title}>
+						<h3>${c.title} <span class=${c.title === "Needs you" && c.cells.length > 0 ? "count warn" : "count"}>${c.cells.length}</span></h3>
+						${c.cells.length === 0 && html`<p class="empty">None</p>`}
+						${c.cells.map((cell) => {
+							const r = board.rows.find((x) => x.ticket === cell.ticket);
+							const agent = !r?.agent ? "none" : (r.agent.background ?? 0) > 0 ? "waiting" : r.agent.status;
+							return html`<button class=${`cell${needs.has(cell.ticket) ? " need" : ""}`} onClick=${() => g.go({ ticket: cell.ticket, tab: "message" })}>
+								<span class="cell-top">
+									<span class=${`agent ${agent}`} title=${`agent: ${agent}`}></span>
+									<span class="id">${cell.ticket}</span>
+									${r && html`<${Marks} r=${r} />`}
+									<span class="spacer"></span>
+									<span class="dim small">${since(r?.phase_since ?? "", now)}</span>
+								</span>
+								${r?.title && html`<span class="title">${r.title}</span>`}
+								${r?.phase === "blocked" && html`<span class="why small">${r.hold ? "on hold" : r.blocked_reason || "Status: BLOCKED"}</span>`}
+								${r?.pr && html`<span class="cell-foot dim small">#${r.pr.number}${r.checks && html`<span class=${`dot ${r.checks.failing.length > 0 || r.checks.state === "failure" ? "bad" : r.checks.pending > 0 || r.checks.state === "pending" ? "warn" : "ok"}`}></span>`}</span>`}
+							</button>`;
+						})}
+					</section>`,
+				)}
+			</div>
 		</div>
 	</div>`;
 }

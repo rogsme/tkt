@@ -1755,61 +1755,110 @@ details.report summary h3 {
 	font-family: var(--mono);
 }
 
+/* The board's columns size to their cards; the row scrolls sideways, and
+   a fade at the right edge says more lies past it. */
+.columns-wrap {
+	position: relative;
+}
+
+.columns-wrap::after {
+	content: "";
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 8px;
+	width: 32px;
+	background: linear-gradient(90deg, transparent, var(--bg));
+	pointer-events: none;
+}
+
 .columns {
-	display: flex;
-	gap: 10px;
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(200px, 1fr);
+	align-items: start;
+	gap: 12px;
 	overflow-x: auto;
-	padding-bottom: 8px;
+	padding: 0 32px 8px 0;
 }
 
 .column {
-	flex: 1 0 150px;
-	min-width: 150px;
 	background: var(--panel);
-	border-radius: 8px;
-	padding: 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	padding: 10px;
 }
 
 .column h3 {
-	margin: 0 0 8px;
-	font-size: 0.85rem;
+	margin: 0 0 10px;
+	font-size: var(--fs-xs);
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--muted);
 	display: flex;
 	gap: 6px;
 	align-items: center;
 }
 
+.column.needs-you {
+	background: var(--warn-bg);
+	border-color: var(--warn-bd);
+}
+
+.column .empty {
+	margin: 0;
+	font-size: var(--fs-sm);
+	color: var(--dim);
+}
+
 .cell {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 2px 8px;
+	flex-direction: column;
+	gap: 4px;
 	width: 100%;
 	text-align: left;
 	font: inherit;
 	color: var(--fg);
 	background: var(--raised);
 	border: 1px solid var(--border);
-	border-radius: 6px;
-	padding: 6px 8px;
+	border-radius: var(--radius);
+	padding: 8px 10px;
 	margin-bottom: 6px;
 	cursor: pointer;
 }
 
+.cell:last-child {
+	margin-bottom: 0;
+}
+
 .cell:hover {
-	border-color: var(--line);
+	border-color: var(--border-strong);
+	box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.08));
 }
 
 .cell.need {
 	border-left: 3px solid var(--warning);
 }
 
+.cell-top,
+.cell-foot {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.cell .id {
+	font-size: var(--fs-sm);
+}
+
 .cell .title {
-	flex-basis: 100%;
-	font-size: 0.82rem;
+	font-size: var(--fs-sm);
 	color: var(--muted);
+	line-height: 1.35;
 }
 
 .cell .why {
-	flex-basis: 100%;
 	color: var(--error);
 }
 
